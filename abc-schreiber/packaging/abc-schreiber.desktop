@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ABC-Schreiber
+Comment=Buchstaben lernen: Bild ansehen, Wort nachtippen
+Exec=abc-schreiber
+Icon=abc-schreiber
+Terminal=false
+Categories=Education;Kids;
+StartupWMClass=abc-schreiber

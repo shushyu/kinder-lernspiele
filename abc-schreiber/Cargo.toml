@@ -1,0 +1,12 @@
+[package]
+name = "abc-schreiber"
+version = "1.0.2"
+edition = "2024"
+
+[dependencies]
+ab_glyph = "0.2.32"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+dirs = "7.0.0"
+eframe = "0.37"
+png = "0.18.1"
+resvg = "0.50.0"

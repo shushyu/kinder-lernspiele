@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CDE7FB"/><stop offset="1" stop-color="#FCECF3"/></linearGradient></defs>
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#s)"/>
+  <circle cx="160" cy="70" r="30" fill="#fff"/><circle cx="160" cy="70" r="26" fill="#FFB3C7"/>
+  <text x="160" y="82" text-anchor="middle" font-family="Andika, Ubuntu, sans-serif" font-weight="700" font-size="34" fill="#2B2D42">A</text>
+  <path d="M28 180 L36 120 L60 162 Z" fill="#8FA8E8"/>
+  <ellipse cx="32" cy="118" rx="14" ry="9" fill="#8FA8E8"/>
+  <ellipse cx="118" cy="170" rx="74" ry="46" fill="#8FA8E8"/>
+  <path d="M44 175 A74 46 0 0 0 192 175 Z" fill="#EEF2FF"/>
+  <circle cx="158" cy="160" r="6" fill="#2B2D42"/><circle cx="160" cy="158" r="2" fill="#fff"/>
+  <circle cx="170" cy="174" r="6" fill="#FFB3C7"/>
+  <path d="M152 182 Q164 190 178 180" stroke="#2B2D42" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M16 200 Q48 188 80 200 T144 200 T208 200 T240 200 V188 Q240 240 188 240 H68 Q16 240 16 188Z" fill="#8ED3EA"/>
+</svg>

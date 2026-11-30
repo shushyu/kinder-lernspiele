@@ -1,0 +1,13 @@
+Package: walphabet
+Version: @VERSION@
+Section: games
+Priority: optional
+Architecture: amd64
+Installed-Size: @SIZE@
+Depends: libc6 (>= 2.31), libgcc-s1, libegl1, libgl1, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0
+Recommends: pulseaudio-utils | pipewire-bin | alsa-utils
+Maintainer: Aleks <noreply@example.org>
+Description: Walphabet - Buchstaben auf der Tastatur finden (4-6 Jahre)
+ Aus den Wolken fallen Buchstaben, das Kind sucht die Taste und
+ fängt sie, bevor der freundliche Wal sie frisst. Startet langsam,
+ wird allmählich schneller. Ergebnisse werden pro Kind gespeichert.

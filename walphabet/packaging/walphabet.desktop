@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Walphabet
+Comment=Buchstaben auf der Tastatur finden, bevor der Wal sie frisst
+Exec=walphabet
+Icon=walphabet
+Terminal=false
+Categories=Education;Kids;Game;
+StartupWMClass=walphabet

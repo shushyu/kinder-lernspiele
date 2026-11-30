@@ -1,0 +1,13 @@
+Package: abc-schreiber
+Version: @VERSION@
+Section: education
+Priority: optional
+Architecture: amd64
+Installed-Size: @SIZE@
+Depends: libc6 (>= 2.31), libgcc-s1, libegl1, libgl1, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0
+Recommends: pulseaudio-utils | pipewire-bin | alsa-utils
+Maintainer: Aleks <noreply@example.org>
+Description: Buchstaben lernen für Kinder (4-6 Jahre)
+ Bild ansehen, Wort nachtippen: richtige Buchstaben färben sich,
+ erscheinen auf dem Blatt, fertige Wörter werden mit Klang belohnt.
+ 130 Bildkarten, 5 pro Buchstabe von kurz nach lang.

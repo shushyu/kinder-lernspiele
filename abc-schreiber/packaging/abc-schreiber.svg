@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="#FDE7A6"/>
+  <path d="M128 92c-9-6-22-6-31 1-16 12-21 38-11 60 8 18 25 27 42 22 17 5 34-4 42-22 10-22 5-48-11-60-9-7-22-7-31-1z" fill="#F8312F"/>
+  <path d="M128 92c2-14 12-24 26-26-2 14-12 24-26 26z" fill="#00D26A"/>
+  <text x="128" y="222" text-anchor="middle" font-family="Andika, Ubuntu, sans-serif" font-weight="700" font-size="54" fill="#D97706">ABC</text>
+</svg>

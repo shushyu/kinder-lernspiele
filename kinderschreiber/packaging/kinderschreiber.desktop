@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kinderschreiber
+Comment=Buchstaben tippen, Farben wählen, Seite als Bild speichern
+Exec=kinderschreiber
+Icon=kinderschreiber
+Terminal=false
+Categories=Education;Kids;
+StartupWMClass=kinderschreiber

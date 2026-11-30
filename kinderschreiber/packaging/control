@@ -1,0 +1,12 @@
+Package: kinderschreiber
+Version: @VERSION@
+Section: education
+Priority: optional
+Architecture: amd64
+Installed-Size: @SIZE@
+Depends: libc6 (>= 2.31), libgcc-s1, libegl1, libgl1, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0
+Maintainer: Aleks <noreply@example.org>
+Description: Einfaches Schreibprogramm für Kinder
+ Eine A4-Seite, große Buchstaben, bunte Stifte und Papierfarben,
+ Ausrichtung und Tabulator. Speichert die Seite als PNG mit 300 dpi
+ nach ~/Bilder/Kinderschreiber.

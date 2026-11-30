@@ -1,0 +1,45 @@
+name: Release
+
+# Tag pushen (z. B. v1.0.0) → drei .deb-Pakete werden gebaut und als Release veröffentlicht.
+# Manuell starten (Actions → Release → Run workflow) → Pakete als Artefakt zum Download.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: zig + cargo-zigbuild (Build gegen glibc 2.31)
+        run: |
+          pip install --break-system-packages ziglang
+          cargo install cargo-zigbuild --locked
+
+      - name: .deb-Pakete bauen
+        run: |
+          for app in kinderschreiber abc-schreiber walphabet; do
+            scripts/build-deb.sh "$app"
+          done
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-pakete
+          path: dist/*.deb
+
+      - name: Release veröffentlichen
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.deb
+          generate_release_notes: true

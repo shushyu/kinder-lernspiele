@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="#FFF4DB"/>
+  <rect x="60" y="44" width="136" height="168" rx="12" fill="#FFFFFF" stroke="#E4E7EC" stroke-width="4"/>
+  <text x="82" y="150" font-family="Andika, Ubuntu, sans-serif" font-weight="700" font-size="84" fill="#E63946">A</text>
+  <text x="136" y="150" font-family="Andika, Ubuntu, sans-serif" font-weight="700" font-size="84" fill="#3A6EF0">a</text>
+  <rect x="80" y="172" width="34" height="8" rx="4" fill="#F2C21B"/>
+  <rect x="120" y="172" width="54" height="8" rx="4" fill="#3BB273"/>
+</svg>
