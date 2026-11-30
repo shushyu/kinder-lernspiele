@@ -1,6 +1,6 @@
 name: Release
 
-# Tag pushen (z. B. v1.0.0) → drei .deb-Pakete werden gebaut und als Release veröffentlicht.
+# Tag pushen (z. B. v1.0.0) → Pakete für Linux, Windows und macOS werden gebaut und als Release veröffentlicht.
 # Manuell starten (Actions → Release → Run workflow) → Pakete als Artefakt zum Download.
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   deb:
@@ -34,12 +34,74 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: deb-pakete
+          name: paket-linux
           path: dist/*.deb
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Windows-Pakete bauen
+        shell: bash
+        run: |
+          for app in kinderschreiber abc-schreiber walphabet; do
+            scripts/build-windows.sh "$app"
+          done
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paket-windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: macOS-Pakete bauen
+        run: |
+          for app in kinderschreiber abc-schreiber walphabet; do
+            scripts/build-macos.sh "$app"
+          done
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paket-macos
+          path: dist/*.zip
+          if-no-files-found: error
+
+  # Erst veröffentlichen, wenn alle drei Systeme gebaut sind.
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [deb, windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: paket-*
+          path: dist
+          merge-multiple: true
 
       - name: Release veröffentlichen
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.deb
+          files: dist/*
+          fail_on_unmatched_files: true
           generate_release_notes: true

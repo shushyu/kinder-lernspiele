@@ -1,10 +1,9 @@
-//! Klänge werden beim Start als WAV erzeugt und über paplay / pw-play / aplay abgespielt.
-//! Fehlt ein Player, bleibt es still.
+//! Klänge werden beim Start als WAV erzeugt und abgespielt: Linux über paplay / pw-play / aplay,
+//! macOS über afplay, Windows über rodio. Fehlt die Möglichkeit, bleibt es einfach still.
 
 use std::{
     f32::consts::TAU,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
 };
 
 const RATE: u32 = 44_100;
@@ -14,13 +13,7 @@ const PENTA: [f32; 10] = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.
 
 pub struct Sound {
     dir: PathBuf,
-    player: Option<(&'static str, &'static [&'static str])>,
-}
-
-fn in_path(bin: &str) -> bool {
-    std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).any(|d| d.join(bin).is_file()))
-        .unwrap_or(false)
+    ausgabe: Ausgabe,
 }
 
 fn buf(secs: f32) -> Vec<f32> {
@@ -147,23 +140,11 @@ impl Sound {
             write_wav(&dir.join("ende.wav"), &b);
         }
 
-        let player = [("paplay", &[][..]), ("pw-play", &[][..]), ("aplay", &["-q"][..])]
-            .into_iter()
-            .find(|(bin, _)| in_path(bin));
-        Self { dir, player }
+        Self { dir, ausgabe: Ausgabe::new() }
     }
 
     fn play(&self, name: &str) {
-        let Some((bin, args)) = self.player else { return };
-        let path = self.dir.join(name);
-        std::thread::spawn(move || {
-            let _ = Command::new(bin)
-                .args(args)
-                .arg(path)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-        });
+        self.ausgabe.play(self.dir.join(name));
     }
 
     pub fn catch(&self, streak: usize) {
@@ -186,5 +167,74 @@ impl Sound {
     }
     pub fn ende(&self) {
         self.play("ende.wav");
+    }
+}
+
+// ---------- Ausgabe ----------
+
+/// Linux und macOS: vorhandenes Abspielprogramm starten.
+#[cfg(not(windows))]
+struct Ausgabe {
+    player: Option<(&'static str, &'static [&'static str])>,
+}
+
+#[cfg(not(windows))]
+impl Ausgabe {
+    #[cfg(not(target_os = "macos"))]
+    const PLAYER: &'static [(&'static str, &'static [&'static str])] =
+        &[("paplay", &[]), ("pw-play", &[]), ("aplay", &["-q"])];
+    #[cfg(target_os = "macos")]
+    const PLAYER: &'static [(&'static str, &'static [&'static str])] = &[("afplay", &[])];
+
+    fn new() -> Self {
+        Self { player: Self::PLAYER.iter().copied().find(|(bin, _)| in_path(bin)) }
+    }
+
+    fn play(&self, path: PathBuf) {
+        use std::process::{Command, Stdio};
+        let Some((bin, args)) = self.player else { return };
+        std::thread::spawn(move || {
+            let _ = Command::new(bin)
+                .args(args)
+                .arg(path)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        });
+    }
+}
+
+#[cfg(not(windows))]
+fn in_path(bin: &str) -> bool {
+    std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).any(|d| d.join(bin).is_file()))
+        .unwrap_or(false)
+}
+
+/// Windows: kein passendes Abspielprogramm vorhanden, daher direkt über rodio.
+#[cfg(windows)]
+struct Ausgabe {
+    geraet: Option<rodio::MixerDeviceSink>,
+}
+
+#[cfg(windows)]
+impl Ausgabe {
+    fn new() -> Self {
+        let mut geraet = rodio::DeviceSinkBuilder::open_default_sink().ok();
+        if let Some(g) = &mut geraet {
+            g.log_on_drop(false);
+        }
+        Self { geraet }
+    }
+
+    fn play(&self, path: PathBuf) {
+        let Some(g) = &self.geraet else { return };
+        let Ok(wav) = std::fs::read(path) else { return };
+        // eigene WAVs aus write_wav: 44 Byte Kopf, dann 16 Bit mono
+        let Some(daten) = wav.get(44..) else { return };
+        let samples: Vec<f32> =
+            daten.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+        let (Some(mono), Some(rate)) = (std::num::NonZero::new(1), std::num::NonZero::new(RATE)) else { return };
+        g.mixer().add(rodio::buffer::SamplesBuffer::new(mono, rate, samples));
     }
 }

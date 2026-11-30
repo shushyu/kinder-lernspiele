@@ -1,3 +1,6 @@
+// Windows: kein Konsolenfenster in der Release-Version
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod sound;
 
 use eframe::egui::{
@@ -1218,11 +1221,17 @@ fn title(p: &Painter, c: Pos2, size: f32) {
     }
 }
 
+/// Fenster-/Dock-Icon. Ohne eigenes Icon zeigt eframe sein Standard-Logo.
+fn icon() -> egui::IconData {
+    eframe::icon_data::from_png_bytes(include_bytes!("../packaging/walphabet.png")).unwrap_or_default()
+}
+
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Walphabet")
             .with_app_id("walphabet")
+            .with_icon(icon())
             .with_inner_size([1280.0, 860.0])
             .with_min_inner_size([1000.0, 680.0])
             .with_maximized(true),

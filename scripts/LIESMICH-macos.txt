@@ -1,0 +1,18 @@
+Installieren
+1. ZIP entpacken, die App in den Ordner "Programme" ziehen.
+2. App öffnen. macOS blockiert sie beim ersten Mal, weil sie nicht
+   von Apple signiert ist.
+
+Freigeben
+  macOS 15 und neuer:
+    Systemeinstellungen > Datenschutz & Sicherheit > ganz nach unten
+    > "Dennoch öffnen"
+  macOS 11 bis 14:
+    Rechtsklick auf die App > Öffnen > Öffnen
+
+Das ist nur einmal nötig.
+
+Gespeicherte Bilder: Ordner "Bilder"
+Spielstände:         ~/Library/Application Support
+
+Entfernen: App in den Papierkorb.

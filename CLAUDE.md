@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Drei eigenständige Linux-Lernprogramme für Kinder (4–6 Jahre), Rust + eframe/egui 0.37, ausgeliefert als `.deb`.
+Drei eigenständige Lernprogramme für Kinder (4–6 Jahre), Rust + eframe/egui 0.37, ausgeliefert als `.deb` sowie als ZIP für Windows und macOS (unsigniert).
 Sprache im Projekt ist Deutsch: Oberfläche, READMEs, Kommentare, Commit-Texte. Fachbegriffe im Code teils deutsch (`Wort`, `gefangen`, `ton`, `hilfe`), Technisches englisch.
 
 ## Befehle
@@ -25,7 +25,7 @@ scripts/build-deb.sh walphabet         # → dist/walphabet_<version>_amd64.deb 
 | `abc-schreiber` | Wort zum Bild nachtippen. `main.rs`, `page.rs`, `sound.rs`, `woerter.rs` (26 × 5 Wörter) |
 | `walphabet` | Fallende Buchstaben fangen. `main.rs` (Spiel, Zeichnung), `sound.rs` |
 
-Je Crate: `assets/` (per `include_bytes!` eingebettet), `packaging/` (`.desktop`, Icon, `control` mit `@VERSION@`/`@SIZE@`).
+Je Crate: `assets/` (per `include_bytes!` eingebettet), `packaging/` (`.desktop`, `control` mit `@VERSION@`/`@SIZE@`, Icon als `.svg` – daraus abgeleitet `.png`/`.ico`/`.icns`, bei Änderung alle neu erzeugen).
 
 **Keine gemeinsame Bibliothek – Code ist kopiert:**
 - `page.rs` in `kinderschreiber` und `abc-schreiber` ist bis auf `#![allow(dead_code)]` (nur abc) identisch → Änderungen immer in beiden.
@@ -40,7 +40,7 @@ Je Crate: `assets/` (per `include_bytes!` eingebettet), `packaging/` (`.desktop`
 - Dokument ändern: Kopie anlegen, `layout`, `overflow` prüfen, dann übernehmen und `generation` erhöhen – sonst wird die Seitentextur nicht neu gerendert. Kinderschreiber lehnt bei voller Seite ab (Wackeln), ABC-Schreiber speichert automatisch und beginnt ein neues Blatt.
 - **Walphabet hat zwei Uhren**: `gt` = Spielzeit (steht bei Pause), `t` = Animation (läuft immer). Spiellogik nur mit `gt`.
 - **Walphabet ist endlos**: `schwung` steuert Falltempo und Buchstabenzahl (Konstanten oben in `main.rs`). Ende nur, wenn `bauch` voll ist. `eaten` = alle gefressenen (für CSV), `bauch` = aktueller Inhalt (Goldblasen leeren ihn).
-- Klang: WAVs werden beim Start nach `~/.cache/<app>/` erzeugt und über `paplay`/`pw-play`/`aplay` abgespielt. Kein Audio-Crate; fehlt ein Player, bleibt es still.
+- Klang: WAVs werden beim Start nach `~/.cache/<app>/` erzeugt und über `paplay`/`pw-play`/`aplay` abgespielt, macOS über `afplay`. Nur Windows nutzt ein Audio-Crate (`rodio`); Linux soll bewusst ohne bleiben. Geht nichts, bleibt es still.
 - Zufall: eigener Xorshift (`rand()`), kein `rand`-Crate. Abhängigkeiten bewusst klein halten.
 - Animation braucht `ctx.request_repaint_after(...)`; bei neuen Animationen im ABC-Schreiber die Bedingung `animating` am Ende von `ui` ergänzen.
 
@@ -75,9 +75,10 @@ Drei Stellen müssen zusammenpassen: `assets/woerter.tsv` (Buchstabe, Wort, Emoj
 ## Version und Release
 
 - Version steht je Crate in `*/Cargo.toml`, unabhängig voneinander und vom Git-Tag. Bei Änderungen am Programm dort erhöhen; `Cargo.lock` mit committen.
-- Tag `v*` pushen → `.github/workflows/release.yml` baut alle drei `.deb` und veröffentlicht ein Release. Nur nach ausdrücklicher Anweisung.
-- Ziel: Ubuntu 20.04+, amd64, glibc 2.31 über `cargo-zigbuild`. Neue Systembibliotheken in allen `packaging/control` unter `Depends` eintragen.
+- Tag `v*` pushen → `.github/workflows/release.yml` baut Linux, Windows und macOS und veröffentlicht ein Release, wenn alle gelingen. Nur nach ausdrücklicher Anweisung.
+- Linux-Ziel: Ubuntu 20.04+, amd64, glibc 2.31 über `cargo-zigbuild`. Neue Systembibliotheken in allen `packaging/control` unter `Depends` eintragen.
+- Windows: MSVC, `crt-static`, Icon über `build.rs`. macOS: universal, Ad-hoc-Signatur, ab 11.0. Plattform-Code per `cfg` in `sound.rs`; nur auf GitHub Actions gebaut.
 - `scripts/postinst` wird auch als `postrm` installiert, muss also für beides passen.
-- Neues Programm: Workspace in `Cargo.toml`, Schleife in `release.yml`, `packaging/`, Haupt-README. `with_app_id` muss zu `StartupWMClass` im `.desktop` passen.
+- Neues Programm: Workspace in `Cargo.toml`, Schleifen in `release.yml`, `packaging/`, Haupt-README. `with_app_id` muss zu `StartupWMClass` im `.desktop` passen.
 
 Bedienung und Didaktik im Detail: `README.md` je Crate – bei Verhaltensänderungen mitpflegen.

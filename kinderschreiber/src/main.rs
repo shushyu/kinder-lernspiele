@@ -1,3 +1,6 @@
+// Windows: kein Konsolenfenster in der Release-Version
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod page;
 
 use ab_glyph::FontRef;
@@ -580,6 +583,11 @@ fn luminance(c: Rgb) -> f32 {
 
 // ---------- main ----------
 
+/// Fenster-/Dock-Icon. Ohne eigenes Icon zeigt eframe sein Standard-Logo.
+fn icon() -> egui::IconData {
+    eframe::icon_data::from_png_bytes(include_bytes!("../packaging/kinderschreiber.png")).unwrap_or_default()
+}
+
 fn main() -> eframe::Result {
     // Entwickler-Helfer: `kinderschreiber --demo out.png` exportiert eine Beispielseite ohne GUI.
     let args: Vec<String> = std::env::args().collect();
@@ -603,6 +611,7 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("Kinderschreiber")
             .with_app_id("kinderschreiber")
+            .with_icon(icon())
             .with_inner_size([1280.0, 900.0])
             .with_min_inner_size([960.0, 640.0])
             .with_maximized(true),

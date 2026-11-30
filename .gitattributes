@@ -1,0 +1,4 @@
+# Windows wandelt sonst in CRLF um – dann scheitern die Bash-Skripte (auch an .desktop und Cargo.toml).
+* text=auto eol=lf
+# Lizenztext unverändert lassen (liegt mit CRLF im Repo)
+OFL.txt -text

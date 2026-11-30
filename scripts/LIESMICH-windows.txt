@@ -1,0 +1,12 @@
+Installieren
+1. ZIP entpacken (Rechtsklick > Alle extrahieren).
+2. Die .exe doppelklicken. Es muss nichts installiert werden.
+
+Beim ersten Start meldet Windows vielleicht "Der Computer wurde durch
+Windows geschützt". Das liegt daran, dass das Programm nicht signiert ist.
+  > Weitere Informationen > Trotzdem ausführen
+
+Gespeicherte Bilder: Ordner "Bilder"
+Spielstände:         %APPDATA%
+
+Entfernen: Ordner löschen.

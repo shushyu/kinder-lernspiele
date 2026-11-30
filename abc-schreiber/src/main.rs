@@ -1,3 +1,6 @@
+// Windows: kein Konsolenfenster in der Release-Version
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod page;
 mod sound;
 mod woerter;
@@ -938,11 +941,17 @@ fn pill(ui: &mut egui::Ui, text: &str, fill: Color32, fg: Color32) -> egui::Resp
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// Fenster-/Dock-Icon. Ohne eigenes Icon zeigt eframe sein Standard-Logo.
+fn icon() -> egui::IconData {
+    eframe::icon_data::from_png_bytes(include_bytes!("../packaging/abc-schreiber.png")).unwrap_or_default()
+}
+
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("ABC-Schreiber")
             .with_app_id("abc-schreiber")
+            .with_icon(icon())
             .with_inner_size([1280.0, 900.0])
             .with_min_inner_size([1000.0, 660.0])
             .with_maximized(true),
