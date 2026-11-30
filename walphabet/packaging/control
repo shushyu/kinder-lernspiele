@@ -9,5 +9,6 @@ Recommends: pulseaudio-utils | pipewire-bin | alsa-utils
 Maintainer: Aleks <noreply@example.org>
 Description: Walphabet - Buchstaben auf der Tastatur finden (4-6 Jahre)
  Aus den Wolken fallen Buchstaben, das Kind sucht die Taste und
- fängt sie, bevor der freundliche Wal sie frisst. Startet langsam,
- wird allmählich schneller. Ergebnisse werden pro Kind gespeichert.
+ fängt sie, bevor der freundliche Wal sie frisst. Läuft endlos,
+ wird immer schneller und es regnet immer mehr Buchstaben.
+ Ergebnisse werden pro Kind gespeichert.

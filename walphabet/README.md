@@ -7,13 +7,17 @@ Tastatur-Spiel für Kinder von 4–6: Aus den Wolken fallen Buchstaben. Das Kind
 2. Buchstaben fallen in Blasen herunter. Richtige Taste → Glitzern, Glockenton, Buchstabe fliegt nach rechts (Gefangen)
 3. Erreicht ein Buchstabe das Wasser, frisst ihn der Wal → links (Wal hat gegessen)
 4. Falsche Taste → nichts passiert
-5. Nach 20 Buchstaben: Ergebnis, Rekord, Buchstaben zum Üben. Ergebnis wird gespeichert
+5. Das Spiel läuft endlos weiter. In den Wal passen 10 Buchstaben (leere Felder links) – ist er satt, schläft er ein: Ergebnis, Rekord, Buchstaben zum Üben. Ergebnis wird gespeichert, auch bei „Beenden“ oder Fenster schließen
 
-## Schwierigkeit
-- Start sehr langsam: erster Buchstabe braucht 16 s bis zum Wasser, der letzte 6 s
-- Gleichzeitig fallende Buchstaben: 1 (Buchstabe 1–5), 2 (6–12), 3 (ab 13)
+## Immer schneller, immer mehr
+- Anfang: ein einzelner Buchstabe, 12 s bis zum Wasser. Danach steigen Falltempo und Buchstabenzahl mit der Zeit und mit jedem Fang, fast ohne Obergrenze (bis 16 gleichzeitig)
+- Alles gefangen? Der nächste Buchstabe kommt sofort
+- Frisst der Wal, lässt das Tempo kurz nach. Auf Dauer wird es trotzdem schneller
+- Alle 10 gefangenen Buchstaben: neue **Stufe** mit neuem Himmel und **Regenschauer** (viele Buchstaben auf einmal, von Stufe zu Stufe mehr)
+- **Goldblase** (mit Sternchen): gefangen → der Wal hat wieder Platz für 2 Buchstaben
+- Der Wal wird runder, je voller sein Bauch ist
 - Gefressene Buchstaben kommen öfter wieder, auch in der nächsten Runde
-- Einstellbar in `src/main.rs`: `TOTAL`, `FALL_START`, `FALL_END`
+- Einstellbar oben in `src/main.rs`: `BAUCH`, `STUFE`, `FALL_*`, `ABSTAND_*`, `SCHWUNG_*`, `GOLD_*`
 
 ## Hilfen
 - **Tasten-Hilfe**: Tastatur (QWERTZ) unten am Bildschirm, gesuchte Taste leuchtet in der Farbe der Blase und pulsiert schneller, je tiefer der Buchstabe ist. F und J mit Tastmarke wie auf der echten Tastatur

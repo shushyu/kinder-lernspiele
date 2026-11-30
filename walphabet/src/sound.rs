@@ -110,6 +110,22 @@ impl Sound {
             }
             write_wav(&dir.join("start.wav"), &b);
         }
+        // Neue Stufe: kleiner Lauf nach oben
+        {
+            let mut b = buf(1.2);
+            for (k, f) in [783.99, 880.0, 1046.5, 1318.51, 1567.98].iter().enumerate() {
+                bell(&mut b, k as f32 * 0.08, *f, 0.6, 0.14);
+            }
+            write_wav(&dir.join("stufe.wav"), &b);
+        }
+        // Goldblase: hohes Glitzern
+        {
+            let mut b = buf(1.2);
+            for (k, f) in [1567.98, 2093.0, 1760.0, 2349.32, 2637.02].iter().enumerate() {
+                bell(&mut b, k as f32 * 0.06, *f, 0.6, 0.09);
+            }
+            write_wav(&dir.join("gold.wav"), &b);
+        }
         // Runde fertig
         {
             let mut b = buf(2.4);
@@ -161,6 +177,12 @@ impl Sound {
     }
     pub fn start(&self) {
         self.play("start.wav");
+    }
+    pub fn stufe(&self) {
+        self.play("stufe.wav");
+    }
+    pub fn gold(&self) {
+        self.play("gold.wav");
     }
     pub fn ende(&self) {
         self.play("ende.wav");

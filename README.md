@@ -7,7 +7,7 @@ Geschrieben in Rust (egui), schlicht, ohne Internet, ohne Werbung, ohne Konto.
 |---|---|---|
 | ✏️ | **[Kinderschreiber](kinderschreiber/)** | Freies Tippen auf einer A4-Seite: bunte Stifte, Papierfarben, Ausrichtung, Tabulator. Speichern als PNG (300 dpi). |
 | 🍎 | **[ABC-Schreiber](abc-schreiber/)** | Bild ansehen, Wort nachtippen. 26 Buchstaben × 5 Bildkarten, vom kurzen zum langen Wort. |
-| 🐋 | **[Walphabet](walphabet/)** | Buchstaben fallen aus den Wolken – Taste finden, bevor der Wal sie frisst. Startet langsam, Ergebnisse pro Kind. |
+| 🐋 | **[Walphabet](walphabet/)** | Buchstaben fallen aus den Wolken – Taste finden, bevor der Wal sie frisst. Endlos, immer schneller, immer mehr Buchstaben. Ergebnisse pro Kind. |
 
 ![Kinderschreiber](docs/kinderschreiber.png)
 ![ABC-Schreiber](docs/abc-schreiber.png)
