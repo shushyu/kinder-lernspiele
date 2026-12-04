@@ -27,7 +27,7 @@ install -Dm755 "$BIN" "$STAGE/usr/bin/$NAME"
 install -Dm644 "$NAME/packaging/$NAME.desktop" "$STAGE/usr/share/applications/$NAME.desktop"
 install -Dm644 "$NAME/packaging/$NAME.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/$NAME.svg"
 install -Dm644 "$NAME/README.md" "$STAGE/usr/share/doc/$NAME/README.md"
-for f in "$NAME"/assets/*.txt "$NAME"/assets/*.tsv; do
+for f in gemeinsam/assets/*.txt "$NAME"/assets/*.txt "$NAME"/assets/*.tsv; do
   [ -f "$f" ] && install -Dm644 "$f" "$STAGE/usr/share/doc/$NAME/$(basename "$f")"
 done
 

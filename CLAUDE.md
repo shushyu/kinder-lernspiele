@@ -13,7 +13,7 @@ scripts/build-deb.sh walphabet         # → dist/walphabet_<version>_amd64.deb 
 ```
 
 - **Es gibt keine Tests.** Prüfen heißt: bauen und ansehen. Hilfen dafür:
-  - `cargo run -p kinderschreiber -- --demo out.png` – rendert eine Beispielseite ohne GUI (prüft `page.rs`)
+  - `cargo run -p kinderschreiber -- --demo out.png` – rendert eine Beispielseite ohne GUI (prüft `seite.rs`)
   - `WALPHABET_TEMPO=4 cargo run -p walphabet` – Spiel 4× schneller
 - Windows und macOS werden nur auf GitHub Actions gebaut. Plattform-Code prüfen: Workflow „Release“ von Hand starten (Actions → Run workflow) → Pakete als Artefakt, **ohne** Release.
 - CI baut Windows/macOS mit `--locked` → `Cargo.lock` muss zu den `Cargo.toml` passen.
@@ -23,39 +23,40 @@ scripts/build-deb.sh walphabet         # → dist/walphabet_<version>_amd64.deb 
 
 | Crate | Inhalt |
 |---|---|
-| `kinderschreiber` | Freies Schreiben auf A4. `main.rs` (UI, Editor, `--demo`), `page.rs` (Layout/Rasterung/PNG) |
-| `abc-schreiber` | Wort zum Bild nachtippen. `main.rs` (auch `struct Wort`), `page.rs`, `sound.rs`, `woerter.rs` (26 × 5 Wörter) |
-| `walphabet` | Fallende Buchstaben fangen. `main.rs` (Spiel und Zeichnung, alles in `ui`), `sound.rs` |
+| `gemeinsam` | Bibliothek für alle drei: `seite.rs` (Layout/Rasterung/PNG), `ton.rs` (WAV schreiben, Abspielen), `schrift.rs` (Andika, egui-Einrichtung, Fenster-Icon), `zufall.rs`, `pfade.rs` |
+| `kinderschreiber` | Freies Schreiben auf A4. `main.rs` (UI, Editor, `--demo`) |
+| `abc-schreiber` | Wort zum Bild nachtippen. `main.rs` (auch `struct Wort`), `sound.rs` (Klänge), `woerter.rs` (26 × 5 Wörter) |
+| `walphabet` | Fallende Buchstaben fangen. `main.rs` (Spiel und Zeichnung, alles in `ui`), `sound.rs` (Klänge) |
 
-Je Crate:
-- `assets/` – per `include_bytes!` eingebettet. Die `*.txt` darin (Lizenzen) kopieren alle drei Build-Skripte ins Paket; ohne eine `.txt` brechen `build-windows.sh`/`build-macos.sh` ab.
+`gemeinsam` hat Features, jedes Programm bindet nur ein, was es braucht: `seite` (ab_glyph, png), `ton` (rodio nur unter Windows), `egui` (eframe). `zufall` und `pfade` gehen immer und kommen ohne egui aus. Die Programme binden `seite` als `use gemeinsam::seite as page;` ein.
+
+Je Programm:
+- `assets/` (nur ABC-Schreiber) – per `include_bytes!` eingebettet. Schrift und `OFL.txt` liegen in `gemeinsam/assets/`. Die Build-Skripte legen `gemeinsam/assets/*.txt` und `<programm>/assets/*.txt` als Lizenzen ins Paket.
 - `packaging/` – `.desktop`, `control` (`@VERSION@`/`@SIZE@` füllt `build-deb.sh`), Icon: `.svg` ist die Quelle (geht ins `.deb`), daraus `.png` 256 px (Fenster-Icon, per `include_bytes!` in `icon()`), `.ico` (Windows, über `build.rs`), `.icns` (macOS). Kein Erzeugungs-Skript im Repo; bei Icon-Änderung alle vier neu erzeugen.
 - `build.rs` – nur das Windows-Icon (`winresource`).
 
-**Keine gemeinsame Bibliothek – Code ist kopiert:**
-- `page.rs` in `kinderschreiber` und `abc-schreiber` ist bis auf `#![allow(dead_code)]` (nur abc) identisch → Änderungen immer in beiden.
-- `sound.rs` gibt es zweimal, die Klänge sind verschieden. Identisch ist der Teil ab `// ---------- Ausgabe` (Player), `write_wav` bis auf den Rückgabetyp → Fehler dort doppelt beheben.
-- `Andika-Bold.ttf` und `OFL.txt` liegen je dreimal, gleiche Dateien. `OFL.txt` hat CRLF und steht in `.gitattributes` auf `-text` – Zeilenenden nicht „reparieren“.
+Noch kopiert (nicht in `gemeinsam`): Knöpfe und Grafik-Hilfen (`pill`, `star`, Toast, `shadow`) – sie unterscheiden sich je Programm leicht.
+`OFL.txt` hat CRLF und steht in `.gitattributes` auf `-text` – Zeilenenden nicht „reparieren“.
 
 ## Technische Besonderheiten
 
 - **egui 0.37**: `eframe::App` implementiert `fn ui(&mut self, ui, frame)` (nicht `update`), dazu `egui::Panel::top/bottom`, `Sense::CLICK`, `Id::unique`, `ctx.content_rect()`. Ältere egui-Beispiele passen nicht; am vorhandenen Code orientieren.
 - Widgets und Grafik werden von Hand per `Painter` gezeichnet (Pillen-Knöpfe, Sterne, Wal). `Shape::convex_polygon` nur für konvexe Formen – Sterne deshalb aus Teilen.
-- **`page.rs` ist die einzige Quelle für Bildschirm und Export** (2480 × 3508 px, 300 dpi). Alle Koordinaten in Seiten-Pixeln, erst `render` skaliert. Invarianten: `carets.len() == letters.len() + 1`, `aligns.len() == Anzahl '\n' + 1`.
+- **`seite.rs` ist die einzige Quelle für Bildschirm und Export** (2480 × 3508 px, 300 dpi). Alle Koordinaten in Seiten-Pixeln, erst `render` skaliert. Invarianten: `carets.len() == letters.len() + 1`, `aligns.len() == Anzahl '\n' + 1`.
 - Dokument ändern: Kopie anlegen, `layout`, `overflow` prüfen, dann übernehmen und `generation` erhöhen – sonst wird die Seitentextur nicht neu gerendert. Kinderschreiber lehnt bei voller Seite ab (Wackeln), ABC-Schreiber speichert automatisch und beginnt ein neues Blatt (angefangenes Wort kommt mit).
 - **Walphabet hat keine Panels**: alles wird mit einem `Painter` über `ctx.content_rect()` gezeichnet, Zeichenreihenfolge = Ebenen. Klickflächen über `button()` → `ui.interact(rect, ui.scope_id().with(id), …)`.
 - **Walphabet hat zwei Uhren**: `gt` = Spielzeit (steht bei Pause), `t` = Animation (läuft immer). Spiellogik nur mit `gt`.
 - **Walphabet ist endlos**: `schwung` steuert Falltempo und Buchstabenzahl (Konstanten oben in `main.rs`). Ende nur, wenn `bauch` voll ist. `eaten` = alle gefressenen (für CSV), `bauch` = aktueller Inhalt (Goldblasen leeren ihn). Es fallen nur A–Z; die Tasten-Hilfe ist fest QWERTZ (`ROWS`).
 - Walphabet `main.rs` definiert `struct Result` (ein Ergebnis) – das überdeckt `std::result::Result`.
 - Klang: WAVs werden beim Start nach `~/.cache/<app>/` erzeugt und über `paplay`/`pw-play`/`aplay` abgespielt, macOS über `afplay`. Nur Windows nutzt ein Audio-Crate (`rodio`); Linux soll bewusst ohne bleiben. Geht nichts, bleibt es still.
-- Der Windows-Player liest die eigenen WAVs mit festem 44-Byte-Kopf als 16 Bit mono mit `RATE`. Wer `write_wav` ändert, muss den `#[cfg(windows)]`-Teil mitziehen – der Fehler fällt nur unter Windows auf.
-- Zufall: eigener Xorshift (`rand()`), kein `rand`-Crate. Abhängigkeiten bewusst klein halten.
+- Der Windows-Player liest die eigenen WAVs mit festem 44-Byte-Kopf als 16 Bit mono mit `RATE`. Wer `write_wav` ändert, muss den `#[cfg(windows)]`-Teil in `ton.rs` mitziehen – der Fehler fällt nur unter Windows auf.
+- Zufall: eigener Xorshift (`gemeinsam::zufall::Zufall`, in den Programmen über `rand()`), kein `rand`-Crate. Abhängigkeiten bewusst klein halten.
 - Neuzeichnen: Kinderschreiber alle 120 ms, Walphabet jedes Bild (16 ms), ABC-Schreiber nur bei `animating` mit 16 ms, sonst 250 ms → bei neuen Animationen im ABC-Schreiber die Bedingung `animating` am Ende von `ui` ergänzen.
 - Kopf jeder `main.rs`: `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` – Release-Build unter Windows ohne Konsolenfenster.
 
 ## Nutzerdaten – Formate kompatibel halten
 
-Pfade über `dirs` (`data_dir`, `picture_dir`, `cache_dir`); unten die Linux-Pfade, Windows/macOS siehe Haupt-README.
+Pfade über `gemeinsam::pfade` (`daten`, `bilder`, `cache` → `dirs`); unten die Linux-Pfade, Windows/macOS siehe Haupt-README.
 
 | Datei | Format |
 |---|---|
@@ -90,8 +91,8 @@ Drei Stellen müssen zusammenpassen: `assets/woerter.tsv` (Buchstabe, Wort, engl
 - `ci.yml` baut bei jedem Push/PR auf Linux und lässt Clippy laufen (Warnungen brechen nicht ab).
 - Tag `v*` pushen → `.github/workflows/release.yml` baut Linux, Windows und macOS und veröffentlicht ein Release, wenn alle gelingen. Nur nach ausdrücklicher Anweisung.
 - Linux-Ziel: Ubuntu 20.04+, amd64, glibc 2.31 über `cargo-zigbuild`. Neue Systembibliotheken in allen `packaging/control` unter `Depends` eintragen.
-- Windows: MSVC, `crt-static`, Icon über `build.rs`. macOS: universal (`lipo`), Ad-hoc-Signatur, ab 11.0. Plattform-Code per `cfg` in `sound.rs`.
+- Windows: MSVC, `crt-static`, Icon über `build.rs`. macOS: universal (`lipo`), Ad-hoc-Signatur, ab 11.0. Plattform-Code per `cfg` in `gemeinsam/src/ton.rs`.
 - `scripts/postinst` wird auch als `postrm` installiert, muss also für beides passen.
-- Neues Programm: `members` in `Cargo.toml`, die drei `for app in …`-Schleifen in `release.yml`, `packaging/` komplett, `build.rs` + `winresource`, `windows_subsystem`-Zeile, `icon()`, `assets/OFL.txt`, Haupt-README. Paketname = `with_app_id` = `StartupWMClass` im `.desktop`; dessen `Name=` wird zum Namen von `.exe` und `.app`.
+- Neues Programm: `members` in `Cargo.toml`, die drei `for app in …`-Schleifen in `release.yml`, `packaging/` komplett, `build.rs` + `winresource`, `windows_subsystem`-Zeile, `icon()`, `gemeinsam` mit passenden Features, Haupt-README. Paketname = `with_app_id` = `StartupWMClass` im `.desktop`; dessen `Name=` wird zum Namen von `.exe` und `.app`.
 
 Bedienung und Didaktik im Detail: `README.md` je Crate – bei Verhaltensänderungen mitpflegen.

@@ -1,5 +1,5 @@
 [workspace]
-members = ["kinderschreiber", "abc-schreiber", "walphabet"]
+members = ["gemeinsam", "kinderschreiber", "abc-schreiber", "walphabet"]
 resolver = "3"
 
 [profile.release]

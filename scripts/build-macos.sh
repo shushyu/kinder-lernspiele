@@ -24,7 +24,10 @@ lipo -create -output "$APP/Contents/MacOS/$NAME" \
   "target/aarch64-apple-darwin/release/$NAME" "target/x86_64-apple-darwin/release/$NAME"
 cp "$NAME/packaging/$NAME.icns" "$APP/Contents/Resources/"
 cp LICENSE "$APP/Contents/Resources/Lizenzen/LICENSE.txt"
-cp "$NAME"/assets/*.txt "$APP/Contents/Resources/Lizenzen/"
+# Lizenzen: Schrift (gemeinsam) und ggf. eigene des Programms
+for f in gemeinsam/assets/*.txt "$NAME"/assets/*.txt; do
+  [ -f "$f" ] && cp "$f" "$APP/Contents/Resources/Lizenzen/"
+done
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

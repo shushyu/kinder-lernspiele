@@ -1,17 +1,18 @@
 // Windows: kein Konsolenfenster in der Release-Version
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod page;
 mod sound;
 mod woerter;
 
 use ab_glyph::FontRef;
+use gemeinsam::seite as page;
+use gemeinsam::zufall::Zufall;
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Vec2,
+    self, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Vec2,
     pos2, vec2,
 };
 use page::{Doc, Layout, Letter, PAGE_H, PAGE_W, Rgb};
-use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
+use std::{collections::HashMap, path::PathBuf, time::Duration};
 use woerter::ABC;
 
 pub struct Wort {
@@ -98,7 +99,7 @@ struct App {
     tex_img: HashMap<(usize, usize, u32), egui::TextureHandle>,
 
     particles: Vec<Particle>,
-    rng: u64,
+    rng: Zufall,
     toast: Option<(String, f64)>,
     confirm_new_until: f64,
     confirm_restart_until: f64,
@@ -109,32 +110,16 @@ const SHEET_PAPER: Rgb = Rgb(0xFF, 0xFF, 0xFF);
 const SHEET_PT: f32 = 64.0;
 
 fn data_file() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("abc-schreiber")
-        .join("fortschritt.txt")
+    gemeinsam::pfade::daten("abc-schreiber").join("fortschritt.txt")
 }
 
 fn pictures_dir() -> PathBuf {
-    dirs::picture_dir()
-        .or_else(dirs::home_dir)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("ABC-Schreiber")
+    gemeinsam::pfade::bilder("ABC-Schreiber")
 }
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let mut fonts = egui::FontDefinitions::default();
-        fonts
-            .font_data
-            .insert("andika".into(), Arc::new(egui::FontData::from_static(page::font_bytes())));
-        fonts
-            .families
-            .entry(FontFamily::Proportional)
-            .or_default()
-            .insert(0, "andika".into());
-        cc.egui_ctx.set_fonts(fonts);
-        cc.egui_ctx.set_theme(egui::Theme::Light);
+        gemeinsam::schrift::einrichten(&cc.egui_ctx);
 
         let font = page::font();
         let doc = Doc::new(SHEET_PAPER, SHEET_PT);
@@ -160,11 +145,7 @@ impl App {
             tex_page: None,
             tex_img: HashMap::new(),
             particles: Vec::new(),
-            rng: 0x9E37_79B9_7F4A_7C15
-                ^ std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_nanos() as u64)
-                    .unwrap_or(1),
+            rng: Zufall::aus_uhrzeit(),
             toast: None,
             confirm_new_until: 0.0,
             confirm_restart_until: 0.0,
@@ -249,10 +230,7 @@ impl App {
     }
 
     fn rand(&mut self) -> f32 {
-        self.rng ^= self.rng << 13;
-        self.rng ^= self.rng >> 7;
-        self.rng ^= self.rng << 17;
-        (self.rng >> 40) as f32 / (1u64 << 24) as f32
+        self.rng.zahl()
     }
 
     // ----- Blatt -----
@@ -941,9 +919,9 @@ fn pill(ui: &mut egui::Ui, text: &str, fill: Color32, fg: Color32) -> egui::Resp
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Fenster-/Dock-Icon. Ohne eigenes Icon zeigt eframe sein Standard-Logo.
+/// Fenster-/Dock-Icon.
 fn icon() -> egui::IconData {
-    eframe::icon_data::from_png_bytes(include_bytes!("../packaging/abc-schreiber.png")).unwrap_or_default()
+    gemeinsam::schrift::fenster_icon(include_bytes!("../packaging/abc-schreiber.png"))
 }
 
 fn main() -> eframe::Result {

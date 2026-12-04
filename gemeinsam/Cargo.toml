@@ -1,0 +1,24 @@
+[package]
+name = "gemeinsam"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Gemeinsamer Code der Kinder-Lernspiele: Seite, Ton, Schrift, Zufall, Pfade"
+
+[features]
+# Seite (A4-Layout, Rasterung, PNG-Export) – Kinderschreiber und ABC-Schreiber
+seite = ["dep:ab_glyph", "dep:png"]
+# Tonausgabe – unter Windows über rodio, sonst über vorhandene Abspielprogramme
+ton = ["dep:rodio"]
+# egui: Schrift einrichten, Fenster-Icon
+egui = ["dep:eframe"]
+
+[dependencies]
+ab_glyph = { version = "0.2.32", optional = true }
+dirs = "7.0.0"
+eframe = { version = "0.37", optional = true }
+png = { version = "0.18.1", optional = true }
+
+# Nur Windows: Ton (Linux und macOS nutzen vorhandene Abspielprogramme)
+[target.'cfg(windows)'.dependencies]
+rodio = { version = "0.22.2", default-features = false, features = ["playback"], optional = true }

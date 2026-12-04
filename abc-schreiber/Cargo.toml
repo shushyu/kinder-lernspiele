@@ -6,14 +6,10 @@ edition = "2024"
 [dependencies]
 ab_glyph = "0.2.32"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
-dirs = "7.0.0"
 eframe = "0.37"
-png = "0.18.1"
+gemeinsam = { path = "../gemeinsam", features = ["seite", "ton", "egui"] }
 resvg = "0.50.0"
 
-# Nur Windows: Ton (Linux und macOS nutzen vorhandene Abspielprogramme)
-[target.'cfg(windows)'.dependencies]
-rodio = { version = "0.22.2", default-features = false, features = ["playback"] }
 
 # Nur Windows: Icon in die .exe einbetten
 [target.'cfg(windows)'.build-dependencies]

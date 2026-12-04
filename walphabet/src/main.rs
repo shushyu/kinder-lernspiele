@@ -4,12 +4,11 @@
 mod sound;
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Vec2,
+    self, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Vec2,
     pos2, vec2,
 };
-use std::{path::PathBuf, sync::Arc, time::Duration};
-
-static FONT: &[u8] = include_bytes!("../assets/Andika-Bold.ttf");
+use gemeinsam::zufall::Zufall;
+use std::{path::PathBuf, time::Duration};
 
 // ---------- Spiel-Einstellungen ----------
 
@@ -161,16 +160,13 @@ struct App {
     chomp_at: f32,
 
     particles: Vec<Particle>,
-    rng: u64,
+    rng: Zufall,
     t: f32, // Animationszeit (läuft immer)
     clouds: [(f32, f32, f32); 5],
 }
 
 fn results_file() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("walphabet")
-        .join("ergebnisse.csv")
+    gemeinsam::pfade::daten("walphabet").join("ergebnisse.csv")
 }
 
 fn load_results() -> Vec<Result> {
@@ -193,20 +189,7 @@ fn load_results() -> Vec<Result> {
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let mut fonts = egui::FontDefinitions::default();
-        fonts.font_data.insert("andika".into(), Arc::new(egui::FontData::from_static(FONT)));
-        fonts
-            .families
-            .entry(FontFamily::Proportional)
-            .or_default()
-            .insert(0, "andika".into());
-        cc.egui_ctx.set_fonts(fonts);
-        cc.egui_ctx.set_theme(egui::Theme::Light);
-
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(7);
+        gemeinsam::schrift::einrichten(&cc.egui_ctx);
         Self {
             sound: sound::Sound::new(),
             ton: true,
@@ -243,17 +226,14 @@ impl App {
             wander_until: 0.0,
             chomp_at: -10.0,
             particles: Vec::new(),
-            rng: 0x9E37_79B9_7F4A_7C15 ^ seed,
+            rng: Zufall::aus_uhrzeit(),
             t: 0.0,
             clouds: [(0.08, 0.0, 1.0), (0.3, 0.35, 0.8), (0.55, 0.1, 1.1), (0.78, 0.4, 0.85), (0.95, 0.15, 1.0)],
         }
     }
 
     fn rand(&mut self) -> f32 {
-        self.rng ^= self.rng << 13;
-        self.rng ^= self.rng >> 7;
-        self.rng ^= self.rng << 17;
-        (self.rng >> 40) as f32 / (1u64 << 24) as f32
+        self.rng.zahl()
     }
 
     fn known_names(&self) -> Vec<String> {
@@ -1221,9 +1201,9 @@ fn title(p: &Painter, c: Pos2, size: f32) {
     }
 }
 
-/// Fenster-/Dock-Icon. Ohne eigenes Icon zeigt eframe sein Standard-Logo.
+/// Fenster-/Dock-Icon.
 fn icon() -> egui::IconData {
-    eframe::icon_data::from_png_bytes(include_bytes!("../packaging/walphabet.png")).unwrap_or_default()
+    gemeinsam::schrift::fenster_icon(include_bytes!("../packaging/walphabet.png"))
 }
 
 fn main() -> eframe::Result {

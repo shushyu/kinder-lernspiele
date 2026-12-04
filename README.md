@@ -86,8 +86,9 @@ Versionsnummern der Pakete stehen in `*/Cargo.toml`.
 ```
 kinderschreiber/   abc-schreiber/   walphabet/
   src/             Quellcode
-  assets/          Schrift, Bilder, Lizenzen
+  assets/          Bilder, Wortliste (ABC-Schreiber)
   packaging/       .desktop, Icons, Debian-control
+gemeinsam/         gemeinsamer Code: Seite, Ton, Schrift (Andika), Zufall, Pfade
 scripts/           build-deb.sh, build-windows.sh, build-macos.sh
 .github/workflows/ ci.yml (bauen + Clippy bei jedem Push), release.yml (Pakete)
 ```
@@ -102,6 +103,6 @@ Quellcode: [MIT](LICENSE).
 
 ### Drittinhalte
 
-- Schrift **Andika** (SIL International) – SIL Open Font License 1.1 (`*/assets/OFL.txt`)
+- Schrift **Andika** (SIL International) – SIL Open Font License 1.1 (`gemeinsam/assets/OFL.txt`)
 - ABC-Schreiber: 126 Bilder aus **Fluent Emoji** (Microsoft) – MIT (`abc-schreiber/assets/LICENSE-fluentui-emoji.txt`), 4 Bilder selbst gezeichnet
 - Klänge und Grafik in Walphabet werden im Programm erzeugt

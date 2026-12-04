@@ -17,6 +17,6 @@ Siehe [Haupt-README](../README.md). Fertiges Paket: Releases.
 
 ## Technik
 - GUI: eframe/egui 0.37
-- Seite wird mit `ab_glyph` selbst gerastert – Bildschirm und Export nutzen denselben Code (`src/page.rs`), das Bild sieht also exakt aus wie auf dem Schirm
+- Seite wird mit `ab_glyph` selbst gerastert – Bildschirm und Export nutzen denselben Code (`gemeinsam/src/seite.rs`), das Bild sieht also exakt aus wie auf dem Schirm
 - PNG mit pHYs-Chunk (11811 px/m = 300 dpi)
-- Schrift: Andika Bold (SIL, für Leseanfänger entworfen), eingebettet, Lizenz OFL 1.1 → `assets/OFL.txt`
+- Schrift: Andika Bold (SIL, für Leseanfänger entworfen), eingebettet, Lizenz OFL 1.1 → `gemeinsam/assets/OFL.txt`

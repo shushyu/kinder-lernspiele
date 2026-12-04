@@ -1,14 +1,13 @@
 [package]
 name = "kinderschreiber"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 
 [dependencies]
 ab_glyph = "0.2.32"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
-dirs = "7.0.0"
 eframe = "0.37.0"
-png = "0.18.1"
+gemeinsam = { path = "../gemeinsam", features = ["seite", "egui"] }
 
 # Nur Windows: Icon in die .exe einbetten
 [target.'cfg(windows)'.build-dependencies]

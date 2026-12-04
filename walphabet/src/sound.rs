@@ -1,12 +1,7 @@
-//! Klänge werden beim Start als WAV erzeugt und abgespielt: Linux über paplay / pw-play / aplay,
-//! macOS über afplay, Windows über rodio. Fehlt die Möglichkeit, bleibt es einfach still.
+//! Klänge werden beim Start als WAV erzeugt und über `gemeinsam::ton::Ausgabe` abgespielt.
 
-use std::{
-    f32::consts::TAU,
-    path::{Path, PathBuf},
-};
-
-const RATE: u32 = 44_100;
+use gemeinsam::ton::{Ausgabe, RATE, write_wav};
+use std::{f32::consts::TAU, path::PathBuf};
 
 /// Pentatonik (C-Dur) – klingt in jeder Reihenfolge freundlich.
 const PENTA: [f32; 10] = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51, 1567.98, 1760.00];
@@ -49,30 +44,10 @@ fn blub(b: &mut [f32], start: f32, f0: f32, f1: f32, dur: f32, amp: f32) {
     }
 }
 
-fn write_wav(path: &Path, b: &[f32]) {
-    let n = (b.len() * 2) as u32;
-    let mut o = Vec::with_capacity(44 + b.len() * 2);
-    o.extend_from_slice(b"RIFF");
-    o.extend_from_slice(&(36 + n).to_le_bytes());
-    o.extend_from_slice(b"WAVEfmt ");
-    o.extend_from_slice(&16u32.to_le_bytes());
-    o.extend_from_slice(&1u16.to_le_bytes());
-    o.extend_from_slice(&1u16.to_le_bytes());
-    o.extend_from_slice(&RATE.to_le_bytes());
-    o.extend_from_slice(&(RATE * 2).to_le_bytes());
-    o.extend_from_slice(&2u16.to_le_bytes());
-    o.extend_from_slice(&16u16.to_le_bytes());
-    o.extend_from_slice(b"data");
-    o.extend_from_slice(&n.to_le_bytes());
-    for s in b {
-        o.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
-    }
-    let _ = std::fs::write(path, o);
-}
 
 impl Sound {
     pub fn new() -> Self {
-        let dir = dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("walphabet");
+        let dir = gemeinsam::pfade::cache("walphabet");
         let _ = std::fs::create_dir_all(&dir);
 
         // Gefangen: Glocke + Oktav-Glitzern, Tonhöhe steigt mit der Serie
@@ -80,20 +55,20 @@ impl Sound {
             let mut b = buf(0.7);
             bell(&mut b, 0.0, *f, 0.6, 0.22);
             bell(&mut b, 0.06, f * 2.0, 0.4, 0.07);
-            write_wav(&dir.join(format!("fang{i}.wav")), &b);
+            let _ = write_wav(&dir.join(format!("fang{i}.wav")), &b);
         }
         // Neuer Buchstabe aus der Wolke: ganz leises Pling
         {
             let mut b = buf(0.4);
             bell(&mut b, 0.0, 1567.98, 0.35, 0.05);
-            write_wav(&dir.join("pling.wav"), &b);
+            let _ = write_wav(&dir.join("pling.wav"), &b);
         }
         // Wal frisst: zwei freundliche Blubbs
         {
             let mut b = buf(0.6);
             blub(&mut b, 0.0, 330.0, 170.0, 0.28, 0.28);
             blub(&mut b, 0.2, 260.0, 140.0, 0.3, 0.2);
-            write_wav(&dir.join("blubb.wav"), &b);
+            let _ = write_wav(&dir.join("blubb.wav"), &b);
         }
         // Spielstart
         {
@@ -101,7 +76,7 @@ impl Sound {
             for (k, f) in [523.25, 659.25, 783.99, 1046.50].iter().enumerate() {
                 bell(&mut b, k as f32 * 0.12, *f, 0.6, 0.18);
             }
-            write_wav(&dir.join("start.wav"), &b);
+            let _ = write_wav(&dir.join("start.wav"), &b);
         }
         // Neue Stufe: kleiner Lauf nach oben
         {
@@ -109,7 +84,7 @@ impl Sound {
             for (k, f) in [783.99, 880.0, 1046.5, 1318.51, 1567.98].iter().enumerate() {
                 bell(&mut b, k as f32 * 0.08, *f, 0.6, 0.14);
             }
-            write_wav(&dir.join("stufe.wav"), &b);
+            let _ = write_wav(&dir.join("stufe.wav"), &b);
         }
         // Goldblase: hohes Glitzern
         {
@@ -117,7 +92,7 @@ impl Sound {
             for (k, f) in [1567.98, 2093.0, 1760.0, 2349.32, 2637.02].iter().enumerate() {
                 bell(&mut b, k as f32 * 0.06, *f, 0.6, 0.09);
             }
-            write_wav(&dir.join("gold.wav"), &b);
+            let _ = write_wav(&dir.join("gold.wav"), &b);
         }
         // Runde fertig
         {
@@ -137,7 +112,7 @@ impl Sound {
             for f in [523.25, 659.25, 783.99, 1046.5] {
                 bell(&mut b, 1.2, f, 1.1, 0.08);
             }
-            write_wav(&dir.join("ende.wav"), &b);
+            let _ = write_wav(&dir.join("ende.wav"), &b);
         }
 
         Self { dir, ausgabe: Ausgabe::new() }
@@ -167,74 +142,5 @@ impl Sound {
     }
     pub fn ende(&self) {
         self.play("ende.wav");
-    }
-}
-
-// ---------- Ausgabe ----------
-
-/// Linux und macOS: vorhandenes Abspielprogramm starten.
-#[cfg(not(windows))]
-struct Ausgabe {
-    player: Option<(&'static str, &'static [&'static str])>,
-}
-
-#[cfg(not(windows))]
-impl Ausgabe {
-    #[cfg(not(target_os = "macos"))]
-    const PLAYER: &'static [(&'static str, &'static [&'static str])] =
-        &[("paplay", &[]), ("pw-play", &[]), ("aplay", &["-q"])];
-    #[cfg(target_os = "macos")]
-    const PLAYER: &'static [(&'static str, &'static [&'static str])] = &[("afplay", &[])];
-
-    fn new() -> Self {
-        Self { player: Self::PLAYER.iter().copied().find(|(bin, _)| in_path(bin)) }
-    }
-
-    fn play(&self, path: PathBuf) {
-        use std::process::{Command, Stdio};
-        let Some((bin, args)) = self.player else { return };
-        std::thread::spawn(move || {
-            let _ = Command::new(bin)
-                .args(args)
-                .arg(path)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-        });
-    }
-}
-
-#[cfg(not(windows))]
-fn in_path(bin: &str) -> bool {
-    std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).any(|d| d.join(bin).is_file()))
-        .unwrap_or(false)
-}
-
-/// Windows: kein passendes Abspielprogramm vorhanden, daher direkt über rodio.
-#[cfg(windows)]
-struct Ausgabe {
-    geraet: Option<rodio::MixerDeviceSink>,
-}
-
-#[cfg(windows)]
-impl Ausgabe {
-    fn new() -> Self {
-        let mut geraet = rodio::DeviceSinkBuilder::open_default_sink().ok();
-        if let Some(g) = &mut geraet {
-            g.log_on_drop(false);
-        }
-        Self { geraet }
-    }
-
-    fn play(&self, path: PathBuf) {
-        let Some(g) = &self.geraet else { return };
-        let Ok(wav) = std::fs::read(path) else { return };
-        // eigene WAVs aus write_wav: 44 Byte Kopf, dann 16 Bit mono
-        let Some(daten) = wav.get(44..) else { return };
-        let samples: Vec<f32> =
-            daten.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
-        let (Some(mono), Some(rate)) = (std::num::NonZero::new(1), std::num::NonZero::new(RATE)) else { return };
-        g.mixer().add(rodio::buffer::SamplesBuffer::new(mono, rate, samples));
     }
 }

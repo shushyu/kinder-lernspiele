@@ -1,14 +1,14 @@
 // Windows: kein Konsolenfenster in der Release-Version
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod page;
+use gemeinsam::seite as page;
 
 use ab_glyph::FontRef;
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Sense, Stroke, Vec2, pos2, vec2,
+    self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Vec2, pos2, vec2,
 };
 use page::{Align, Doc, Layout, Letter, PAGE_H, PAGE_W, Rgb};
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::time::Duration;
 
 const PENS: [Rgb; 10] = [
     Rgb(0x22, 0x22, 0x2E), // schwarz
@@ -63,18 +63,7 @@ struct App {
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let mut fonts = egui::FontDefinitions::default();
-        fonts.font_data.insert(
-            "andika".into(),
-            Arc::new(egui::FontData::from_static(page::font_bytes())),
-        );
-        fonts
-            .families
-            .entry(FontFamily::Proportional)
-            .or_default()
-            .insert(0, "andika".into());
-        cc.egui_ctx.set_fonts(fonts);
-        cc.egui_ctx.set_theme(egui::Theme::Light);
+        gemeinsam::schrift::einrichten(&cc.egui_ctx);
 
         let font = page::font();
         let doc = Doc::new(PAPERS[0], SIZES[1]);
@@ -198,10 +187,7 @@ impl App {
     }
 
     fn save(&mut self, now: f64) {
-        let dir = dirs::picture_dir()
-            .or_else(dirs::home_dir)
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("Kinderschreiber");
+        let dir = gemeinsam::pfade::bilder("Kinderschreiber");
         let name = format!("Seite_{}.png", chrono::Local::now().format("%Y-%m-%d_%H-%M-%S"));
         let path = dir.join(&name);
         let res = std::fs::create_dir_all(&dir)
@@ -583,9 +569,9 @@ fn luminance(c: Rgb) -> f32 {
 
 // ---------- main ----------
 
-/// Fenster-/Dock-Icon. Ohne eigenes Icon zeigt eframe sein Standard-Logo.
+/// Fenster-/Dock-Icon.
 fn icon() -> egui::IconData {
-    eframe::icon_data::from_png_bytes(include_bytes!("../packaging/kinderschreiber.png")).unwrap_or_default()
+    gemeinsam::schrift::fenster_icon(include_bytes!("../packaging/kinderschreiber.png"))
 }
 
 fn main() -> eframe::Result {

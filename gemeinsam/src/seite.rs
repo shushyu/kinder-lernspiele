@@ -11,14 +11,9 @@ pub const DPI: f32 = 300.0;
 /// 20 mm Rand.
 pub const MARGIN: f32 = 20.0 / 25.4 * DPI;
 
-static FONT_BYTES: &[u8] = include_bytes!("../assets/Andika-Bold.ttf");
-
-pub fn font_bytes() -> &'static [u8] {
-    FONT_BYTES
-}
-
+/// Schrift für Layout und Rasterung.
 pub fn font() -> FontRef<'static> {
-    FontRef::try_from_slice(FONT_BYTES).expect("Schrift defekt")
+    crate::schrift::ab_glyph()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

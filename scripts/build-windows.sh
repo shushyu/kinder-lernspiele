@@ -21,7 +21,10 @@ mkdir -p "$STAGE/Lizenzen"
 cp "target/$TARGET/release/$NAME.exe" "$STAGE/$TITLE.exe"
 cp scripts/LIESMICH-windows.txt "$STAGE/LIESMICH.txt"
 cp LICENSE "$STAGE/Lizenzen/LICENSE.txt"
-cp "$NAME"/assets/*.txt "$STAGE/Lizenzen/"
+# Lizenzen: Schrift (gemeinsam) und ggf. eigene des Programms
+for f in gemeinsam/assets/*.txt "$NAME"/assets/*.txt; do
+  [ -f "$f" ] && cp "$f" "$STAGE/Lizenzen/"
+done
 
 OUT="dist/${NAME}_${VERSION}_windows_x64.zip"
 rm -f "$OUT"
