@@ -1,0 +1,32 @@
+name: CI
+
+# Bei jedem Push und Pull Request: alle drei Programme bauen und Clippy laufen lassen (nur Linux).
+# Windows und macOS prüft der Workflow „Release“ (von Hand starten → Pakete als Artefakt).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  bauen:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Bauen
+        run: cargo build --workspace --locked
+
+      - name: Clippy
+        run: cargo clippy --workspace --locked
+
+      - name: Kinderschreiber-Seite rendern (prüft page.rs)
+        run: cargo run -p kinderschreiber --locked -- --demo demo.png

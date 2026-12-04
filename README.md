@@ -89,10 +89,18 @@ kinderschreiber/   abc-schreiber/   walphabet/
   assets/          Schrift, Bilder, Lizenzen
   packaging/       .desktop, Icons, Debian-control
 scripts/           build-deb.sh, build-windows.sh, build-macos.sh
-.github/workflows/release.yml
+.github/workflows/ ci.yml (bauen + Clippy bei jedem Push), release.yml (Pakete)
 ```
 
-## Drittinhalte
+## Mitmachen
+
+Fehler melden, Ideen, Pull Requests: siehe [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Lizenz
+
+Quellcode: [MIT](LICENSE).
+
+### Drittinhalte
 
 - Schrift **Andika** (SIL International) – SIL Open Font License 1.1 (`*/assets/OFL.txt`)
 - ABC-Schreiber: 126 Bilder aus **Fluent Emoji** (Microsoft) – MIT (`abc-schreiber/assets/LICENSE-fluentui-emoji.txt`), 4 Bilder selbst gezeichnet
