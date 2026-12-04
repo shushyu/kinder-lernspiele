@@ -1,4 +1,4 @@
-// Generiert aus words.tsv – Bilder: Fluent Emoji Flat (MIT) bzw. eigene SVGs.
+// Generiert aus woerter.tsv – Bilder: Fluent Emoji Flat (MIT) bzw. eigene SVGs.
 use crate::Wort;
 
 pub static ABC: [(char, [Wort; 5]); 26] = [

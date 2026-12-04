@@ -893,15 +893,15 @@ fn star(p: &Painter, c: Pos2, r: f32, col: Color32) {
 }
 
 fn speaker_icon(p: &Painter, c: Pos2, s: f32, col: Color32, on: bool) {
-    let body = vec![
-        c + vec2(-s * 0.95, -s * 0.32),
+    // Kasten + Trichter getrennt: zusammen wäre die Form nicht konvex
+    p.rect_filled(Rect::from_min_max(c + vec2(-s * 0.95, -s * 0.32), c + vec2(-s * 0.44, s * 0.32)), CornerRadius::ZERO, col);
+    let horn = vec![
         c + vec2(-s * 0.45, -s * 0.32),
         c + vec2(s * 0.1, -s * 0.8),
         c + vec2(s * 0.1, s * 0.8),
         c + vec2(-s * 0.45, s * 0.32),
-        c + vec2(-s * 0.95, s * 0.32),
     ];
-    p.add(Shape::convex_polygon(body, col, Stroke::NONE));
+    p.add(Shape::convex_polygon(horn, col, Stroke::NONE));
     let st = Stroke::new((s * 0.16).max(1.5), col);
     if on {
         for (rad, span) in [(s * 0.45, 0.75f32), (s * 0.85, 0.8)] {
