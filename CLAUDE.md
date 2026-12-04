@@ -88,7 +88,8 @@ Drei Stellen müssen zusammenpassen: `assets/woerter.tsv` (Buchstabe, Wort, engl
 ## Version und Release
 
 - Version steht je Crate in `*/Cargo.toml`, unabhängig voneinander und vom Git-Tag. Bei Änderungen am Programm dort erhöhen; `Cargo.lock` mit committen.
-- `ci.yml` baut bei jedem Push/PR auf Linux und lässt Clippy laufen (Warnungen brechen nicht ab).
+- Alles andere zentral in der Wurzel-`Cargo.toml`: `[workspace.package]` (Edition, `rust-version` 1.95 wegen eframe 0.37, Lizenz, Repo), `[workspace.dependencies]` (Versionen aller Abhängigkeiten – in den Crates nur `x.workspace = true`), `[workspace.lints]` (`unsafe_code = "forbid"`). Neue Abhängigkeit → erst dort eintragen.
+- `ci.yml` baut bei jedem Push/PR auf Linux, lässt Clippy (Warnungen brechen nicht ab) und `cargo test` laufen.
 - Tag `v*` pushen → `.github/workflows/release.yml` baut Linux, Windows und macOS und veröffentlicht ein Release, wenn alle gelingen. Nur nach ausdrücklicher Anweisung.
 - Linux-Ziel: Ubuntu 20.04+, amd64, glibc 2.31 über `cargo-zigbuild`. Neue Systembibliotheken in allen `packaging/control` unter `Depends` eintragen.
 - Windows: MSVC, `crt-static`, Icon über `build.rs`. macOS: universal (`lipo`), Ad-hoc-Signatur, ab 11.0. Plattform-Code per `cfg` in `gemeinsam/src/ton.rs`.

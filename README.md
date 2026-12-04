@@ -50,7 +50,7 @@ Die App ist nicht von Apple signiert und muss einmal freigegeben werden:
 ## Selbst bauen
 
 ```bash
-# Rust: https://rustup.rs
+# Rust 1.95 oder neuer: https://rustup.rs
 cargo build --release              # alle drei
 cargo run --release -p walphabet   # eins starten
 ```

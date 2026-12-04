@@ -1,6 +1,6 @@
 name: CI
 
-# Bei jedem Push und Pull Request: alle drei Programme bauen und Clippy laufen lassen (nur Linux).
+# Bei jedem Push und Pull Request: alle drei Programme bauen, Clippy und Tests (nur Linux).
 # Windows und macOS prüft der Workflow „Release“ (von Hand starten → Pakete als Artefakt).
 on:
   push:
@@ -28,5 +28,8 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --locked
 
-      - name: Kinderschreiber-Seite rendern (prüft page.rs)
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      - name: Kinderschreiber-Seite rendern (prüft seite.rs)
         run: cargo run -p kinderschreiber --locked -- --demo demo.png

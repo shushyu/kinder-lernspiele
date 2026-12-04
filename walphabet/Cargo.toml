@@ -1,14 +1,21 @@
 [package]
 name = "walphabet"
 version = "1.1.2"
-edition = "2024"
+description = "Tastatur-Spiel für Kinder: fallende Buchstaben fangen, bevor der Wal sie frisst"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
 
 [dependencies]
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
-eframe = "0.37"
-gemeinsam = { path = "../gemeinsam", features = ["ton", "egui"] }
-
+chrono.workspace = true
+eframe.workspace = true
+gemeinsam = { workspace = true, features = ["ton", "egui"] }
 
 # Nur Windows: Icon in die .exe einbetten
 [target.'cfg(windows)'.build-dependencies]
-winresource = "0.1.31"
+winresource.workspace = true
+
+[lints]
+workspace = true

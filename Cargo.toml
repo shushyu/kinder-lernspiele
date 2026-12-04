@@ -2,6 +2,28 @@
 members = ["gemeinsam", "kinderschreiber", "abc-schreiber", "walphabet"]
 resolver = "3"
 
+# Gemeinsame Angaben; die Version steht weiter je Programm (unabhängig voneinander).
+[workspace.package]
+edition = "2024"
+rust-version = "1.95" # eframe 0.37
+license = "MIT"
+repository = "https://github.com/shushyu/kinder-lernspiele"
+
+# Versionen der Abhängigkeiten nur hier. Bewusst wenige.
+[workspace.dependencies]
+gemeinsam = { path = "gemeinsam" }
+ab_glyph = "0.2.32"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+dirs = "7.0.0"
+eframe = "0.37"
+png = "0.18.1"
+resvg = "0.50.0"
+rodio = { version = "0.22.2", default-features = false, features = ["playback"] }
+winresource = "0.1.31"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
 [profile.release]
 lto = "thin"
 strip = true

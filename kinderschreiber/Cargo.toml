@@ -1,14 +1,22 @@
 [package]
 name = "kinderschreiber"
 version = "0.2.2"
-edition = "2024"
+description = "Einfaches Schreibprogramm für Kinder: eine A4-Seite, bunte Stifte, Export als PNG"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
 
 [dependencies]
-ab_glyph = "0.2.32"
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
-eframe = "0.37.0"
-gemeinsam = { path = "../gemeinsam", features = ["seite", "egui"] }
+ab_glyph.workspace = true
+chrono.workspace = true
+eframe.workspace = true
+gemeinsam = { workspace = true, features = ["seite", "egui"] }
 
 # Nur Windows: Icon in die .exe einbetten
 [target.'cfg(windows)'.build-dependencies]
-winresource = "0.1.31"
+winresource.workspace = true
+
+[lints]
+workspace = true
