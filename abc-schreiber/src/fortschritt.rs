@@ -2,6 +2,7 @@
 //! `buchstabe=A`, `gross=0/1`, `ton=0/1`, `sterne=` Buchstaben mit Stern,
 //! dazu `A=1`…`A=4` = geschaffte Wörter der laufenden Runde (Zeile fehlt bei 0).
 
+use crate::lernstand::WOERTER;
 use crate::woerter::ABC;
 
 /// Was zwischen zwei Starts erhalten bleibt.
@@ -42,7 +43,7 @@ pub fn lesen(s: &str) -> Fortschritt {
             "ton" => f.ton = v != "0",
             _ => {
                 if let (Some(i), Ok(n)) = (ABC.iter().position(|(l, _)| l.to_string() == k), v.parse::<u8>()) {
-                    f.progress[i] = n.min(4);
+                    f.progress[i] = n.min(WOERTER as u8 - 1);
                 }
             }
         }

@@ -1,7 +1,8 @@
 // Generiert aus woerter.tsv – Bilder: Fluent Emoji Flat (MIT) bzw. eigene SVGs.
 use crate::Wort;
+use crate::lernstand::WOERTER;
 
-pub static ABC: [(char, [Wort; 5]); 26] = [
+pub static ABC: [(char, [Wort; WOERTER]); 26] = [
     ('A', [
         Wort { text: "AFFE", svg: include_bytes!("../assets/bilder/affe.svg") },
         Wort { text: "AUTO", svg: include_bytes!("../assets/bilder/auto.svg") },

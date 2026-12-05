@@ -2,11 +2,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod fortschritt;
+mod lernstand;
 mod sound;
 mod woerter;
 
 use ab_glyph::FontRef;
 use fortschritt::Fortschritt;
+use lernstand::{Ereignis, Lernstand, WOERTER};
 use gemeinsam::seite as page;
 use gemeinsam::zufall::Zufall;
 use eframe::egui::{
@@ -60,12 +62,6 @@ fn rgb(c: Color32) -> Rgb {
 
 // ---------- Zustand ----------
 
-#[derive(PartialEq)]
-enum Phase {
-    Typing,
-    Done { since: f64, letter_done: bool },
-}
-
 struct Particle {
     pos: Pos2,
     vel: Vec2,
@@ -78,20 +74,12 @@ struct Particle {
 struct App {
     font: FontRef<'static>,
     sound: sound::Sound,
-    ton: bool,
-    /// true = GROSSBUCHSTABEN (wie auf den Tasten), false = normale Schreibweise
-    gross: bool,
-    letter: usize,
-    word: usize,
-    /// Wie viele Buchstaben des aktuellen Worts schon richtig getippt sind
-    pos: usize,
+    lern: Lernstand,
+    /// Seit wann die Freude-Pause nach einem geschafften Wort läuft
+    fertig_seit: f64,
     typed_at: Vec<f64>,
     last_progress: f64,
     card_since: f64,
-    phase: Phase,
-    /// geschaffte Wörter je Buchstabe in der aktuellen Runde (0..5)
-    progress: [u8; 26],
-    stars: [bool; 26],
 
     doc: Doc,
     lay: Layout,
@@ -129,17 +117,11 @@ impl App {
         let mut app = Self {
             font,
             sound: sound::Sound::new(),
-            ton: true,
-            gross: true,
-            letter: 0,
-            word: 0,
-            pos: 0,
+            lern: Lernstand::aus(Fortschritt::default()),
+            fertig_seit: 0.0,
             typed_at: Vec::new(),
             last_progress: 0.0,
             card_since: 0.0,
-            phase: Phase::Typing,
-            progress: [0; 26],
-            stars: [false; 26],
             doc,
             lay,
             generation: 0,
@@ -154,7 +136,6 @@ impl App {
             card_center: Pos2::ZERO,
         };
         app.load();
-        app.word = app.progress[app.letter] as usize % 5;
         app
     }
 
@@ -162,38 +143,26 @@ impl App {
 
     fn load(&mut self) {
         let Ok(s) = std::fs::read_to_string(data_file()) else { return };
-        let f = fortschritt::lesen(&s);
-        self.letter = f.letter;
-        self.gross = f.gross;
-        self.ton = f.ton;
-        self.progress = f.progress;
-        self.stars = f.stars;
+        self.lern = Lernstand::aus(fortschritt::lesen(&s));
     }
 
     fn save_progress(&self) {
-        let f = Fortschritt {
-            letter: self.letter,
-            gross: self.gross,
-            ton: self.ton,
-            progress: self.progress,
-            stars: self.stars,
-        };
         let pfad = data_file();
         if let Some(d) = pfad.parent() {
             let _ = std::fs::create_dir_all(d);
         }
-        let _ = std::fs::write(pfad, fortschritt::schreiben(&f));
+        let _ = std::fs::write(pfad, fortschritt::schreiben(&self.lern.fortschritt()));
     }
 
     // ----- Wort -----
 
     fn current(&self) -> &'static Wort {
-        &ABC[self.letter].1[self.word]
+        self.lern.wort()
     }
 
     /// Zielwort in der gewählten Schreibweise.
     fn target(&self) -> Vec<char> {
-        schreibweise(self.current().text, self.gross)
+        self.lern.ziel()
     }
 
     fn rand(&mut self) -> f32 {
@@ -232,7 +201,7 @@ impl App {
         self.generation += 1;
         self.word_start = 0;
         // angefangenes Wort neu beginnen
-        self.pos = 0;
+        self.lern.wort_neu();
         self.typed_at.clear();
     }
 
@@ -259,52 +228,38 @@ impl App {
     // ----- Eingabe -----
 
     fn key(&mut self, c: char, now: f64) {
-        if self.phase != Phase::Typing {
-            return;
-        }
-        let t = self.target();
-        if self.pos >= t.len() {
-            return;
-        }
-        let want = t[self.pos];
-        let ok = c.to_uppercase().eq(want.to_uppercase());
-        if !ok {
-            return; // Falsche Taste: es passiert nichts.
-        }
-        let accent = accent_col(self.letter);
-        self.sheet_push(want, rgb(accent), now);
-        self.typed_at.push(now);
-        if self.ton {
-            self.sound.letter(self.pos);
-        }
-        self.pos += 1;
-        self.last_progress = now;
-
-        if self.pos == t.len() {
-            self.sheet_push('\n', rgb(accent), now);
-            let letter_done = self.word == 4;
-            self.phase = Phase::Done { since: now, letter_done };
-            if self.ton {
-                if letter_done {
-                    self.sound.letter_done();
-                } else {
-                    self.sound.word_done();
+        let accent = accent_col(self.lern.letter);
+        for e in self.lern.taste(c) {
+            match e {
+                Ereignis::Richtig { ch, nr } => {
+                    self.sheet_push(ch, rgb(accent), now);
+                    self.typed_at.push(now);
+                    if self.lern.ton {
+                        self.sound.letter(nr);
+                    }
+                    self.last_progress = now;
+                }
+                Ereignis::WortFertig | Ereignis::BuchstabeFertig => {
+                    let letter_done = e == Ereignis::BuchstabeFertig;
+                    self.sheet_push('\n', rgb(accent), now);
+                    self.fertig_seit = now;
+                    if self.lern.ton {
+                        if letter_done {
+                            self.sound.letter_done();
+                        } else {
+                            self.sound.word_done();
+                        }
+                    }
+                    self.burst(if letter_done { 110 } else { 45 }, now);
+                    self.save_progress();
                 }
             }
-            self.burst(if letter_done { 110 } else { 45 }, now);
-            if letter_done {
-                self.progress[self.letter] = 0;
-                self.stars[self.letter] = true;
-            } else {
-                self.progress[self.letter] = (self.word + 1) as u8;
-            }
-            self.save_progress();
         }
     }
 
     fn burst(&mut self, n: usize, now: f64) {
         let cols = [
-            accent_col(self.letter),
+            accent_col(self.lern.letter),
             GOLD,
             hex(0x3BB273),
             hex(0x3A6EF0),
@@ -327,46 +282,32 @@ impl App {
         }
     }
 
-    fn next_card(&mut self, now: f64, letter_done: bool) {
-        if letter_done {
-            self.letter = (self.letter + 1) % ABC.len();
-            self.word = self.progress[self.letter] as usize % 5;
-        } else {
-            self.word += 1;
-        }
-        self.pos = 0;
+    fn next_card(&mut self, now: f64) {
+        self.lern.weiter();
         self.typed_at.clear();
         self.card_since = now;
         self.last_progress = now;
-        self.phase = Phase::Typing;
         self.save_progress();
     }
 
     /// Alles zurücksetzen: Fortschritt, Sterne, Blatt – Start bei A.
     fn restart(&mut self, now: f64) {
-        self.progress = [0; 26];
-        self.stars = [false; 26];
+        self.lern.von_vorn();
         self.particles.clear();
         self.new_sheet();
-        self.letter = 0;
-        self.word = 0;
         self.card_since = now;
         self.last_progress = now;
-        self.phase = Phase::Typing;
         self.save_progress();
     }
 
     fn select_letter(&mut self, l: usize, now: f64) {
-        if self.pos > 0 {
-            self.sheet_push('\n', rgb(accent_col(self.letter)), now);
+        if self.lern.angefangen() {
+            self.sheet_push('\n', rgb(accent_col(self.lern.letter)), now);
         }
-        self.letter = l;
-        self.word = self.progress[l] as usize % 5;
-        self.pos = 0;
+        self.lern.waehle(l);
         self.typed_at.clear();
         self.card_since = now;
         self.last_progress = now;
-        self.phase = Phase::Typing;
         self.save_progress();
     }
 
@@ -428,16 +369,16 @@ impl App {
                         self.confirm_restart_until = now + 3.0;
                     }
                 }
-                if speaker_button(ui, self.ton).clicked() {
-                    self.ton = !self.ton;
+                if speaker_button(ui, self.lern.ton).clicked() {
+                    self.lern.ton = !self.lern.ton;
                     self.save_progress();
                 }
-                let label = if self.gross { "ABC" } else { "Abc" };
+                let label = if self.lern.gross { "ABC" } else { "Abc" };
                 if pill(ui, label, LIGHT, INK)
                     .on_hover_text("Großbuchstaben (wie auf den Tasten) oder normale Schreibweise")
                     .clicked()
                 {
-                    self.gross = !self.gross;
+                    self.lern.gross = !self.lern.gross;
                     self.save_progress();
                 }
             });
@@ -457,21 +398,21 @@ impl App {
             let resp = ui.interact(r, ui.scope_id().with(("abc", i)), Sense::CLICK);
             let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
             let p = ui.painter();
-            let current = i == self.letter;
+            let current = i == self.lern.letter;
             let (fill, fg) = if current {
                 (accent_col(i), Color32::WHITE)
-            } else if self.stars[i] {
+            } else if self.lern.stars[i] {
                 (tile_col(i), INK)
             } else {
                 (Color32::WHITE, INK)
             };
             let rr = r.expand(2.0 * h);
             p.rect_filled(rr, CornerRadius::same((s * 0.3) as u8), fill);
-            if !current && !self.stars[i] {
+            if !current && !self.lern.stars[i] {
                 p.rect_stroke(rr, CornerRadius::same((s * 0.3) as u8), Stroke::new(1.0, hex(0xDDD9D0)), egui::StrokeKind::Inside);
             }
             p.text(r.center(), Align2::CENTER_CENTER, c.to_string(), FontId::proportional(s * 0.56), fg);
-            if self.stars[i] {
+            if self.lern.stars[i] {
                 star(p, pos2(r.right() - s * 0.1, r.top() + s * 0.1), s * 0.24, GOLD);
             }
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !current {
@@ -520,12 +461,12 @@ impl App {
                 vec2(px * 0.25 * s, (bottom - top) * s),
             ),
             CornerRadius::ZERO,
-            accent_col(self.letter),
+            accent_col(self.lern.letter),
         );
     }
 
     fn image_tex(&mut self, ctx: &egui::Context, px: u32) -> egui::TextureHandle {
-        let key = (self.letter, self.word, px);
+        let key = (self.lern.letter, self.lern.word, px);
         if let Some(t) = self.tex_img.get(&key) {
             return t.clone();
         }
@@ -539,11 +480,11 @@ impl App {
 
     fn card_view(&mut self, ui: &mut egui::Ui, rect: Rect, now: f64) {
         self.card_center = rect.center();
-        let accent = accent_col(self.letter);
+        let accent = accent_col(self.lern.letter);
         let fade = ((now - self.card_since) / 0.3).clamp(0.0, 1.0) as f32;
-        let (done_t, letter_done) = match self.phase {
-            Phase::Done { since, letter_done } => ((now - since) as f32, letter_done),
-            Phase::Typing => (-1.0, false),
+        let (done_t, letter_done) = match self.lern.fertig {
+            Some(letter_done) => ((now - self.fertig_seit) as f32, letter_done),
+            None => (-1.0, false),
         };
 
         let dots_h = 34.0;
@@ -562,11 +503,11 @@ impl App {
         // kleines Hüpfen, wenn das Wort geschafft ist
         let bounce = if done_t >= 0.0 { (done_t * 14.0).sin() * (-done_t * 4.0).exp() * 0.04 } else { 0.0 };
         let tile_b = Rect::from_center_size(tile.center(), tile.size() * (1.0 + bounce));
-        p.rect_filled(tile_b, CornerRadius::same((tile_side * 0.09) as u8), tile_col(self.letter));
+        p.rect_filled(tile_b, CornerRadius::same((tile_side * 0.09) as u8), tile_col(self.lern.letter));
 
         // Anlaut-Buchstabe in der Ecke
-        let first = ABC[self.letter].0;
-        let corner = if self.gross { first.to_string() } else { format!("{first}{}", first.to_lowercase()) };
+        let first = ABC[self.lern.letter].0;
+        let corner = if self.lern.gross { first.to_string() } else { format!("{first}{}", first.to_lowercase()) };
         p.text(
             tile_b.min + vec2(tile_side * 0.07, tile_side * 0.04),
             Align2::LEFT_TOP,
@@ -604,13 +545,13 @@ impl App {
         let row_w = total(&ws, fs);
         let baseline_mid = word_top + avail_h * 0.5;
         let idle = (now - self.last_progress) as f32;
-        let hinting = self.phase == Phase::Typing && idle > 4.0;
+        let hinting = self.lern.fertig.is_none() && idle > 4.0;
         let mut x = card.center().x - row_w / 2.0;
         for (i, c) in t.iter().enumerate() {
             let w = ws[i];
             let cx = x + w / 2.0;
-            let typed = i < self.pos;
-            let is_next = i == self.pos && self.phase == Phase::Typing;
+            let typed = i < self.lern.pos;
+            let is_next = i == self.lern.pos && self.lern.fertig.is_none();
             let mut scale = 1.0;
             let mut dy = 0.0;
             if let Some(&ta) = self.typed_at.get(i) {
@@ -646,8 +587,8 @@ impl App {
         }
 
         // Tasten-Hinweis: so sieht die gesuchte Taste aus
-        if self.phase == Phase::Typing && self.pos < t.len() {
-            let key_ch: String = t[self.pos].to_uppercase().collect();
+        if self.lern.fertig.is_none() && self.lern.pos < t.len() {
+            let key_ch: String = t[self.lern.pos].to_uppercase().collect();
             let ks = hint_h * 0.78;
             let pop = if hinting { 1.0 + 0.06 * (idle * 4.0).sin().abs() } else { 1.0 };
             let kc = pos2(card.center().x, card.max.y - pad * 0.6 - hint_h / 2.0);
@@ -659,18 +600,18 @@ impl App {
             p.text(kr.center() - vec2(0.0, ks * 0.03), Align2::CENTER_CENTER, key_ch, FontId::proportional(ks * 0.55), INK);
         }
 
-        // Fortschritt: 5 Punkte
+        // Fortschritt: ein Punkt je Wort
         let dp = ui.painter();
         let r = 7.0;
         let gap = 26.0;
         let y = rect.max.y - dots_h / 2.0 + 4.0;
-        let x0 = rect.center().x - gap * 2.0;
-        for i in 0..5 {
+        let x0 = rect.center().x - gap * (WOERTER - 1) as f32 / 2.0;
+        for i in 0..WOERTER {
             let c = pos2(x0 + i as f32 * gap, y);
-            let done = i < self.word || (i == self.word && done_t >= 0.0) || (letter_done && done_t >= 0.0);
+            let done = i < self.lern.word || (i == self.lern.word && done_t >= 0.0) || (letter_done && done_t >= 0.0);
             if done {
                 dp.circle_filled(c, r, accent);
-            } else if i == self.word {
+            } else if i == self.lern.word {
                 dp.circle_stroke(c, r - 1.0, Stroke::new(2.5, accent));
             } else {
                 dp.circle_filled(c, r, hex(0xDDD9D0));
@@ -740,10 +681,11 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
 
-        if let Phase::Done { since, letter_done } = self.phase {
-            if now - since > if letter_done { 2.6 } else { 1.5 } {
-                self.next_card(now, letter_done);
-            }
+        // Freude-Pause vorbei → nächstes Wort
+        if let Some(letter_done) = self.lern.fertig
+            && now - self.fertig_seit > if letter_done { 2.6 } else { 1.5 }
+        {
+            self.next_card(now);
         }
         self.handle_input(&ctx, now);
 
@@ -787,7 +729,7 @@ impl eframe::App for App {
         self.toast_view(&ctx, now);
 
         let animating = !self.particles.is_empty()
-            || self.phase != Phase::Typing
+            || self.lern.fertig.is_some()
             || now - self.card_since < 0.4
             || self.typed_at.last().is_some_and(|t| now - t < 0.4)
             || now - self.last_progress > 3.9;
@@ -800,18 +742,6 @@ impl eframe::App for App {
 }
 
 // ---------- Hilfen / Widgets ----------
-
-/// Wort in der gewählten Schreibweise: GROSS wie auf den Tasten, sonst „Affe“.
-/// Abkürzungen bleiben immer groß.
-fn schreibweise(wort: &str, gross: bool) -> Vec<char> {
-    if gross || matches!(wort, "CD" | "ICE") {
-        return wort.chars().collect();
-    }
-    let mut cs = wort.chars();
-    let mut v: Vec<char> = cs.next().into_iter().collect();
-    v.extend(cs.flat_map(|c| c.to_lowercase()));
-    v
-}
 
 fn render_svg(ctx: &egui::Context, svg: &[u8], px: u32) -> egui::TextureHandle {
     let px = px.max(8);
@@ -915,27 +845,4 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native("ABC-Schreiber", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn text(v: Vec<char>) -> String {
-        v.into_iter().collect()
-    }
-
-    #[test]
-    fn schreibweise_gross_und_normal() {
-        assert_eq!(text(schreibweise("AFFE", true)), "AFFE");
-        assert_eq!(text(schreibweise("AFFE", false)), "Affe");
-        assert_eq!(text(schreibweise("LÖWE", false)), "Löwe");
-        assert_eq!(text(schreibweise("WÜRFEL", false)), "Würfel");
-    }
-
-    #[test]
-    fn abkuerzungen_bleiben_gross() {
-        assert_eq!(text(schreibweise("CD", false)), "CD");
-        assert_eq!(text(schreibweise("ICE", false)), "ICE");
-    }
 }

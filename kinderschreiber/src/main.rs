@@ -1,13 +1,15 @@
 // Windows: kein Konsolenfenster in der Release-Version
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod editor;
+
+use editor::Editor;
 use gemeinsam::seite as page;
 
-use ab_glyph::FontRef;
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Vec2, pos2, vec2,
 };
-use page::{Align, Doc, Layout, Letter, PAGE_H, PAGE_W, Rgb};
+use page::{Align, Doc, Letter, PAGE_H, PAGE_W, Rgb};
 use std::time::Duration;
 
 const PENS: [Rgb; 10] = [
@@ -46,144 +48,34 @@ fn c32(c: Rgb) -> Color32 {
 }
 
 struct App {
-    font: FontRef<'static>,
-    doc: Doc,
-    lay: Layout,
+    ed: Editor,
     pen: Rgb,
-    generation: u64,
     tex: Option<(egui::TextureHandle, u64, u32)>,
     shake_start: Option<f64>,
     toast: Option<(String, f64)>,
     confirm_clear_until: f64,
-    /// Cursor = Einfügeposition (0..=letters.len())
-    cursor: usize,
-    /// Merkt sich die x-Position bei ↑/↓
-    goal_x: Option<f32>,
 }
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         gemeinsam::schrift::einrichten(&cc.egui_ctx);
 
-        let font = page::font();
-        let doc = Doc::new(PAPERS[0], SIZES[1]);
-        let lay = page::layout(&font, &doc);
         Self {
-            font,
-            doc,
-            lay,
+            ed: Editor::new(PAPERS[0], SIZES[1]),
             pen: PENS[6],
-            generation: 0,
             tex: None,
             shake_start: None,
             toast: None,
             confirm_clear_until: 0.0,
-            cursor: 0,
-            goal_x: None,
         }
     }
 
-    /// Übernimmt das Dokument nur, wenn es noch auf die Seite passt.
-    fn try_apply(&mut self, doc: Doc, now: f64) -> bool {
-        let lay = page::layout(&self.font, &doc);
-        if lay.overflow {
+    /// Seite voll: Blatt wackelt, kurzer Hinweis. Sonst nichts.
+    fn voll(&mut self, ok: bool, now: f64) {
+        if !ok {
             self.shake_start = Some(now);
             self.toast = Some(("Die Seite ist voll".into(), now));
-            return false;
         }
-        self.doc = doc;
-        self.lay = lay;
-        self.generation += 1;
-        true
-    }
-
-    fn type_char(&mut self, ch: char, now: f64) {
-        if !page::supported(&self.font, ch) {
-            return;
-        }
-        let mut d = self.doc.clone();
-        let para = d.para_of(self.cursor);
-        d.letters.insert(self.cursor, Letter { ch, color: self.pen });
-        if ch == '\n' {
-            // neuer Absatz übernimmt die Ausrichtung des aktuellen
-            d.aligns.insert(para + 1, d.aligns[para]);
-        }
-        if self.try_apply(d, now) {
-            self.cursor += 1;
-        }
-        self.goal_x = None;
-    }
-
-    /// Löscht das Zeichen an Index `idx`.
-    fn remove_at(&mut self, idx: usize, now: f64) -> bool {
-        let mut d = self.doc.clone();
-        let removed = d.letters.remove(idx);
-        if removed.ch == '\n' {
-            // Absätze verschmelzen: der obere behält seine Ausrichtung
-            let para = d.para_of(idx);
-            d.aligns.remove(para + 1);
-        }
-        self.try_apply(d, now)
-    }
-
-    fn backspace(&mut self, now: f64) {
-        if self.cursor > 0 && self.remove_at(self.cursor - 1, now) {
-            self.cursor -= 1;
-        }
-        self.goal_x = None;
-    }
-
-    fn delete(&mut self, now: f64) {
-        if self.cursor < self.doc.letters.len() {
-            self.remove_at(self.cursor, now);
-        }
-        self.goal_x = None;
-    }
-
-    fn move_h(&mut self, dir: i32) {
-        let n = self.doc.letters.len();
-        self.cursor = if dir < 0 { self.cursor.saturating_sub(1) } else { (self.cursor + 1).min(n) };
-        self.goal_x = None;
-    }
-
-    fn move_v(&mut self, dir: i64) {
-        let cur = self.lay.carets[self.cursor];
-        let gx = *self.goal_x.get_or_insert(cur.x);
-        let target = cur.line as i64 + dir;
-        let best = self
-            .lay
-            .carets
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| c.line as i64 == target)
-            .min_by(|a, b| (a.1.x - gx).abs().total_cmp(&(b.1.x - gx).abs()));
-        self.cursor = match best {
-            Some((i, _)) => i,
-            None if dir < 0 => 0,
-            None => self.doc.letters.len(),
-        };
-    }
-
-    /// Pos1 / Ende innerhalb der aktuellen Zeile.
-    fn move_line_edge(&mut self, to_end: bool) {
-        let line = self.lay.carets[self.cursor].line;
-        let mut idx = self.lay.carets.iter().enumerate().filter(|(_, c)| c.line == line).map(|(i, _)| i);
-        self.cursor = if to_end { idx.max() } else { idx.next() }.unwrap_or(self.cursor);
-        self.goal_x = None;
-    }
-
-    fn current_align(&self) -> Align {
-        self.doc.aligns[self.doc.para_of(self.cursor)]
-    }
-
-    fn set_align(&mut self, a: Align, now: f64) {
-        let mut d = self.doc.clone();
-        let para = d.para_of(self.cursor);
-        if d.aligns[para] != a {
-            d.aligns[para] = a;
-            self.try_apply(d, now);
-        }
-        self.goal_x = None;
     }
 
     fn save(&mut self, now: f64) {
@@ -192,7 +84,7 @@ impl App {
         let path = dir.join(&name);
         let res = std::fs::create_dir_all(&dir)
             .map_err(|e| e.into())
-            .and_then(|_| page::export_png(&self.font, &self.doc, &path));
+            .and_then(|_| page::export_png(&self.ed.font, &self.ed.doc, &path));
         self.toast = Some(match res {
             Ok(()) => (format!("Gespeichert!\n{}", path.display()), now),
             Err(e) => (format!("Speichern ging nicht:\n{e}"), now),
@@ -206,20 +98,33 @@ impl App {
                 egui::Event::Text(t) => {
                     // Tab/Enter kommen über Key-Events
                     for ch in t.chars().filter(|c| !matches!(c, '\t' | '\n' | '\r')) {
-                        self.type_char(ch, now);
+                        let ok = self.ed.tippe(ch, self.pen);
+                        self.voll(ok, now);
                     }
                 }
                 egui::Event::Key { key, pressed: true, modifiers, .. } => match key {
-                    egui::Key::Backspace => self.backspace(now),
-                    egui::Key::Delete => self.delete(now),
-                    egui::Key::Enter => self.type_char('\n', now),
-                    egui::Key::Tab => self.type_char('\t', now),
-                    egui::Key::ArrowLeft => self.move_h(-1),
-                    egui::Key::ArrowRight => self.move_h(1),
-                    egui::Key::ArrowUp => self.move_v(-1),
-                    egui::Key::ArrowDown => self.move_v(1),
-                    egui::Key::Home => self.move_line_edge(false),
-                    egui::Key::End => self.move_line_edge(true),
+                    egui::Key::Backspace => {
+                        let ok = self.ed.ruecktaste();
+                        self.voll(ok, now);
+                    }
+                    egui::Key::Delete => {
+                        let ok = self.ed.entf();
+                        self.voll(ok, now);
+                    }
+                    egui::Key::Enter => {
+                        let ok = self.ed.tippe('\n', self.pen);
+                        self.voll(ok, now);
+                    }
+                    egui::Key::Tab => {
+                        let ok = self.ed.tippe('\t', self.pen);
+                        self.voll(ok, now);
+                    }
+                    egui::Key::ArrowLeft => self.ed.links(),
+                    egui::Key::ArrowRight => self.ed.rechts(),
+                    egui::Key::ArrowUp => self.ed.hoch(),
+                    egui::Key::ArrowDown => self.ed.runter(),
+                    egui::Key::Home => self.ed.zeilenrand(false),
+                    egui::Key::End => self.ed.zeilenrand(true),
                     egui::Key::S if modifiers.command => self.save(now),
                     _ => {}
                 },
@@ -243,10 +148,9 @@ impl App {
 
             group(ui, "Blatt", |ui| {
                 for c in PAPERS {
-                    if paper_swatch(ui, c32(c), self.doc.paper == c).clicked() && self.doc.paper != c {
-                        let mut d = self.doc.clone();
-                        d.paper = c;
-                        self.try_apply(d, now);
+                    if paper_swatch(ui, c32(c), self.ed.doc.paper == c).clicked() {
+                        let ok = self.ed.setze_papier(c);
+                        self.voll(ok, now);
                     }
                 }
             });
@@ -254,20 +158,20 @@ impl App {
 
             group(ui, "Größe", |ui| {
                 for (i, s) in SIZES.iter().enumerate() {
-                    if size_button(ui, i, self.doc.size_pt == *s).clicked() && self.doc.size_pt != *s {
-                        let mut d = self.doc.clone();
-                        d.size_pt = *s;
-                        self.try_apply(d, now);
+                    if size_button(ui, i, self.ed.doc.size_pt == *s).clicked() {
+                        let ok = self.ed.setze_groesse(*s);
+                        self.voll(ok, now);
                     }
                 }
             });
             ui.add_space(26.0);
 
             group(ui, "Ausrichtung", |ui| {
-                let cur = self.current_align();
+                let cur = self.ed.ausrichtung();
                 for a in [Align::Left, Align::Center, Align::Right] {
                     if align_button(ui, a, cur == a).clicked() {
-                        self.set_align(a, now);
+                        let ok = self.ed.setze_ausrichtung(a);
+                        self.voll(ok, now);
                     }
                 }
             });
@@ -286,10 +190,7 @@ impl App {
                 };
                 if pill_button(ui, label, fill, fg).clicked() {
                     if confirming {
-                        let d = Doc::new(self.doc.paper, self.doc.size_pt);
-                        self.try_apply(d, now);
-                        self.cursor = 0;
-                        self.goal_x = None;
+                        self.ed.neu();
                         self.confirm_clear_until = 0.0;
                     } else {
                         self.confirm_clear_until = now + 3.0;
@@ -323,21 +224,21 @@ impl App {
         let ppp = ui.ctx().pixels_per_point();
         let w_px = (rect.width() * ppp).round().max(1.0) as u32;
         let stale = match &self.tex {
-            Some((_, g, w)) => *g != self.generation || *w != w_px,
+            Some((_, g, w)) => *g != self.ed.generation || *w != w_px,
             None => true,
         };
         if stale {
-            let (rgba, w, h) = page::render(&self.font, &self.doc, &self.lay, w_px, 4);
+            let (rgba, w, h) = page::render(&self.ed.font, &self.ed.doc, &self.ed.lay, w_px, 4);
             let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
             match &mut self.tex {
                 Some((tex, g, w)) => {
                     tex.set(img, egui::TextureOptions::LINEAR);
-                    *g = self.generation;
+                    *g = self.ed.generation;
                     *w = w_px;
                 }
                 None => {
                     let tex = ui.ctx().load_texture("page", img, egui::TextureOptions::LINEAR);
-                    self.tex = Some((tex, self.generation, w_px));
+                    self.tex = Some((tex, self.ed.generation, w_px));
                 }
             }
         }
@@ -361,8 +262,8 @@ impl App {
 
         let s = rect.width() / PAGE_W as f32;
 
-        if self.doc.letters.is_empty() {
-            let dark = luminance(self.doc.paper) < 0.5;
+        if self.ed.doc.letters.is_empty() {
+            let dark = luminance(self.ed.doc.paper) < 0.5;
             let hint = if dark { Color32::from_white_alpha(70) } else { Color32::from_black_alpha(45) };
             painter.text(
                 rect.center(),
@@ -375,17 +276,18 @@ impl App {
 
         // Block-Cursor wie im Terminal, ohne Blinken, in Stiftfarbe
         {
-            let px = self.doc.px();
-            let caret = self.lay.carets[self.cursor];
+            let px = self.ed.doc.px();
+            let caret = self.ed.caret();
             let top = caret.baseline - px * 0.72;
             let bottom = caret.baseline + px * 0.16;
             let x = rect.min.x + caret.x * s;
             let y = rect.min.y + top * s;
             // Steht ein Buchstabe unter dem Block, halbtransparent, damit er lesbar bleibt
             let over_letter = self
+                .ed
                 .doc
                 .letters
-                .get(self.cursor)
+                .get(self.ed.cursor)
                 .is_some_and(|l| !matches!(l.ch, ' ' | '\t' | '\n'));
             let col = if over_letter { c32(self.pen).gamma_multiply(0.5) } else { c32(self.pen) };
             painter.rect_filled(
