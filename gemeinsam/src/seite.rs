@@ -155,8 +155,8 @@ pub fn layout(font: &FontRef, doc: &Doc) -> Layout {
                         lines.push(Vec::new());
                         x = 0.0;
                     }
-                    for k in ws..i {
-                        let a = adv(ls[k].ch);
+                    for (k, l) in ls.iter().enumerate().take(i).skip(ws) {
+                        let a = adv(l.ch);
                         if x + a > width && x > 0.0 {
                             lines.push(Vec::new());
                             x = 0.0;

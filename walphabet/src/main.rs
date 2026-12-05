@@ -9,6 +9,7 @@ use eframe::egui::{
     pos2, vec2,
 };
 use ergebnisse::Ergebnis;
+use gemeinsam::bausteine;
 use gemeinsam::zufall::Zufall;
 use walphabet_kern::{BAUCH, Blase, Ereignis, Farbe, STUFE, Spiel};
 use std::{path::PathBuf, time::Duration};
@@ -434,26 +435,14 @@ fn cloud(p: &Painter, c: Pos2, s: f32, col: Color32) {
     );
 }
 
-fn waves(p: &Painter, x0: f32, x1: f32, y: f32, t: f32, col: Color32, amp: f32, phase: f32) {
+/// Wellenkante aus Kreisen über die Breite `xs`.
+fn waves(p: &Painter, xs: egui::Rangef, y: f32, t: f32, col: Color32, amp: f32, phase: f32) {
     let r = 22.0;
-    let mut x = x0 - r;
-    while x < x1 + r {
+    let mut x = xs.min - r;
+    while x < xs.max + r {
         let dy = (t * 1.3 + x * 0.025 + phase).sin() * amp;
         p.circle_filled(pos2(x, y + dy + r * 0.55), r, col);
         x += 30.0;
-    }
-}
-
-fn star(p: &Painter, c: Pos2, r: f32, col: Color32) {
-    let ri = r * 0.46;
-    let pt = |k: usize, rad: f32| {
-        let a = -std::f32::consts::FRAC_PI_2 + k as f32 * std::f32::consts::PI / 5.0;
-        c + vec2(a.cos(), a.sin()) * rad
-    };
-    let inner: Vec<Pos2> = (0..5).map(|k| pt(2 * k + 1, ri)).collect();
-    p.add(Shape::convex_polygon(inner.clone(), col, Stroke::NONE));
-    for k in 0..5 {
-        p.add(Shape::convex_polygon(vec![inner[(k + 4) % 5], pt(2 * k, r), inner[k]], col, Stroke::NONE));
     }
 }
 
@@ -555,7 +544,7 @@ fn tile(p: &Painter, r: Rect, ch: char, col: Color32) {
 
 fn button(ui: &mut egui::Ui, r: Rect, id: &str, text: &str, fill: Color32, fg: Color32, size: f32) -> egui::Response {
     let resp = ui.interact(r, ui.scope_id().with(id), Sense::CLICK);
-    let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
+    let h = bausteine::hover(ui, &resp);
     let p = ui.painter();
     p.rect_filled(r, CornerRadius::same((r.height() / 2.0) as u8), fill.lerp_to_gamma(Color32::BLACK, 0.07 * h));
     p.text(r.center(), Align2::CENTER_CENTER, text, FontId::proportional(size), fg);
@@ -674,9 +663,9 @@ impl eframe::App for App {
                 p.line_segment([q, q + vec2(-2.0, 14.0)], Stroke::new(2.0, col));
             }
         }
-        waves(&p, scene.min.x, scene.max.x, water_y - 8.0, self.t + 1.0, SEA_BACK, 3.0, 1.7);
+        waves(&p, scene.x_range(), water_y - 8.0, self.t + 1.0, SEA_BACK, 3.0, 1.7);
         vgrad(&p, Rect::from_min_max(pos2(scene.min.x, water_y + 6.0), scene.max), SEA_TOP, SEA_BOT);
-        waves(&p, scene.min.x, scene.max.x, water_y - 2.0, self.t, SEA_TOP, 4.0, 0.0);
+        waves(&p, scene.x_range(), water_y - 2.0, self.t, SEA_TOP, 4.0, 0.0);
 
         // ---- Wal ----
         let chomp = {
@@ -701,7 +690,7 @@ impl eframe::App for App {
             SEA_TOP.gamma_multiply(0.75),
             SEA_BOT.gamma_multiply(0.85),
         );
-        waves(&p, scene.min.x, scene.max.x, front_y - 12.0, self.t * 0.8, SEA_TOP.gamma_multiply(0.75), 3.0, 3.1);
+        waves(&p, scene.x_range(), front_y - 12.0, self.t * 0.8, SEA_TOP.gamma_multiply(0.75), 3.0, 3.1);
 
         // ---- Spiel ----
         if self.screen == Screen::Play {
@@ -715,7 +704,7 @@ impl eframe::App for App {
                 p.text(pos2(r.center().x + dx, r.min.y + 46.0), Align2::CENTER_CENTER, n.to_string(), FontId::proportional(30.0), INK);
             }
             whale(&p, pos2(left.center().x - 16.0, left.min.y + 48.0), 54.0, 1.0, self.t, 0.0, false);
-            star(&p, pos2(right.center().x - 32.0, right.min.y + 46.0), 22.0, GOLD);
+            bausteine::stern(&p, pos2(right.center().x - 32.0, right.min.y + 46.0), 22.0, GOLD);
             // leere Plätze: links Platz im Bauch, rechts bis zur nächsten Stufe
             for (r, n) in [(left, BAUCH), (right, STUFE)] {
                 for i in 0..n {
@@ -761,7 +750,7 @@ impl eframe::App for App {
                 if f.gold() {
                     for i in 0..6 {
                         let a = gt * 1.5 + i as f32 * std::f32::consts::TAU / 6.0;
-                        star(&p, c + vec2(a.cos(), a.sin()) * r * appear * 1.3, r * 0.2 * appear, GOLD);
+                        bausteine::stern(&p, c + vec2(a.cos(), a.sin()) * r * appear * 1.3, r * 0.2 * appear, GOLD);
                     }
                 }
                 bubble(&p, c, r * appear * wob, f.ch, farbe(f.farbe));
@@ -847,7 +836,7 @@ impl eframe::App for App {
             q.vel.y += 120.0 * dt;
             q.pos += q.vel * dt;
             let a = 1.0 - age / 0.9;
-            star(&p, q.pos, q.size, q.color.gamma_multiply(a));
+            bausteine::stern(&p, q.pos, q.size, q.color.gamma_multiply(a));
             true
         });
 
@@ -902,7 +891,7 @@ impl eframe::App for App {
             p.rect_filled(card, CornerRadius::same(36), Color32::from_white_alpha(242));
             p.text(card.center_top() + vec2(0.0, 58.0), Align2::CENTER_CENTER, format!("Super, {}!", self.name), FontId::proportional(48.0), INK);
             let c = self.spiel.gefangen.len();
-            star(&p, card.center_top() + vec2(-70.0, 140.0), 40.0, GOLD);
+            bausteine::stern(&p, card.center_top() + vec2(-70.0, 140.0), 40.0, GOLD);
             p.text(card.center_top() + vec2(10.0, 140.0), Align2::LEFT_CENTER, c.to_string(), FontId::proportional(64.0), INK);
             p.text(card.center_top() + vec2(0.0, 196.0), Align2::CENTER_CENTER, format!("Du hast {c} Buchstaben gefangen – Stufe {}!", self.spiel.stufe()), FontId::proportional(24.0), MUTED);
             let rekord = self.spiel.rekord;

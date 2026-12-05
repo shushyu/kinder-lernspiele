@@ -4,6 +4,7 @@
 mod editor;
 
 use editor::Editor;
+use gemeinsam::bausteine;
 use gemeinsam::seite as page;
 
 use eframe::egui::{
@@ -178,7 +179,7 @@ impl App {
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(8.0);
-                if pill_button(ui, "Speichern", SAVE_GREEN, Color32::WHITE).clicked() {
+                if bausteine::pille(ui, "Speichern", SAVE_GREEN, Color32::WHITE, 21.0, 52.0).clicked() {
                     self.save(now);
                 }
                 ui.add_space(6.0);
@@ -188,7 +189,7 @@ impl App {
                 } else {
                     ("Neu", Color32::from_rgb(0xE4, 0xE7, 0xEC), INK)
                 };
-                if pill_button(ui, label, fill, fg).clicked() {
+                if bausteine::pille(ui, label, fill, fg, 21.0, 52.0).clicked() {
                     if confirming {
                         self.ed.neu();
                         self.confirm_clear_until = 0.0;
@@ -244,13 +245,7 @@ impl App {
         }
 
         let painter = ui.painter();
-        let shadow = egui::epaint::Shadow {
-            offset: [0, 8],
-            blur: 28,
-            spread: 0,
-            color: Color32::from_black_alpha(38),
-        };
-        painter.add(shadow.as_shape(rect, CornerRadius::same(6)));
+        bausteine::schatten(painter, rect, 6, 38);
         if let Some((tex, _, _)) = &self.tex {
             painter.image(
                 tex.id(),
@@ -297,37 +292,6 @@ impl App {
             );
         }
     }
-
-    fn toast_view(&mut self, ctx: &egui::Context, now: f64) {
-        let Some((msg, t0)) = &self.toast else { return };
-        let age = now - t0;
-        if age > 3.5 {
-            self.toast = None;
-            return;
-        }
-        let alpha = if age > 3.0 { (1.0 - (age - 3.0) / 0.5) as f32 } else { 1.0 };
-        let mut lines = msg.lines();
-        let head = lines.next().unwrap_or_default().to_owned();
-        let sub: Vec<_> = lines.collect();
-        egui::Area::new(egui::Id::unique("toast"))
-            .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -36.0))
-            .interactable(false)
-            .show(ctx, |ui| {
-                ui.multiply_opacity(alpha);
-                egui::Frame::new()
-                    .fill(INK)
-                    .corner_radius(CornerRadius::same(22))
-                    .inner_margin(egui::Margin::symmetric(26, 14))
-                    .show(ui, |ui| {
-                        ui.vertical_centered(|ui| {
-                            ui.label(egui::RichText::new(head).size(26.0).color(Color32::WHITE));
-                            for l in sub {
-                                ui.label(egui::RichText::new(l).size(13.0).color(Color32::from_gray(190)));
-                            }
-                        });
-                    });
-            });
-    }
 }
 
 impl eframe::App for App {
@@ -359,7 +323,7 @@ impl eframe::App for App {
             .frame(egui::Frame::new().fill(BG))
             .show(ui, |ui| self.page_view(ui, now));
 
-        self.toast_view(ctx, now);
+        bausteine::toast(ctx, &mut self.toast, now, 36.0, 26.0, INK);
         ctx.request_repaint_after(Duration::from_millis(120));
     }
 }
@@ -374,13 +338,9 @@ fn group(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     });
 }
 
-fn hover_anim(ui: &egui::Ui, resp: &egui::Response) -> f32 {
-    ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12)
-}
-
 fn pen_swatch(ui: &mut egui::Ui, color: Color32, selected: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(44.0), Sense::CLICK);
-    let h = hover_anim(ui, &resp);
+    let h = bausteine::hover(ui, &resp);
     let p = ui.painter();
     let c = rect.center();
     if selected {
@@ -394,7 +354,7 @@ fn pen_swatch(ui: &mut egui::Ui, color: Color32, selected: bool) -> egui::Respon
 
 fn paper_swatch(ui: &mut egui::Ui, color: Color32, selected: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(38.0, 46.0), Sense::CLICK);
-    let h = hover_anim(ui, &resp);
+    let h = bausteine::hover(ui, &resp);
     let r = Rect::from_center_size(rect.center(), vec2(28.0, 38.0) + Vec2::splat(4.0 * h));
     let p = ui.painter();
     p.rect_filled(r, CornerRadius::same(5), color);
@@ -409,7 +369,7 @@ fn paper_swatch(ui: &mut egui::Ui, color: Color32, selected: bool) -> egui::Resp
 
 fn size_button(ui: &mut egui::Ui, idx: usize, selected: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(46.0), Sense::CLICK);
-    let h = hover_anim(ui, &resp);
+    let h = bausteine::hover(ui, &resp);
     let p = ui.painter();
     let (fill, fg) = if selected {
         (INK, Color32::WHITE)
@@ -429,7 +389,7 @@ fn size_button(ui: &mut egui::Ui, idx: usize, selected: bool) -> egui::Response 
 
 fn align_button(ui: &mut egui::Ui, align: Align, selected: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(46.0), Sense::CLICK);
-    let h = hover_anim(ui, &resp);
+    let h = bausteine::hover(ui, &resp);
     let p = ui.painter();
     let (fill, fg) = if selected {
         (INK, Color32::WHITE)
@@ -449,19 +409,6 @@ fn align_button(ui: &mut egui::Ui, align: Align, selected: bool) -> egui::Respon
         let y = rect.min.y + 14.0 + i as f32 * 6.0;
         p.line_segment([pos2(x, y), pos2(x + w, y)], Stroke::new(2.5, fg));
     }
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
-fn pill_button(ui: &mut egui::Ui, text: &str, fill: Color32, fg: Color32) -> egui::Response {
-    let font = FontId::proportional(21.0);
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
-    let size = vec2(galley.size().x + 44.0, 52.0);
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::CLICK);
-    let h = hover_anim(ui, &resp);
-    let fill = fill.lerp_to_gamma(Color32::BLACK, 0.08 * h);
-    let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(26), fill);
-    p.galley(rect.center() - galley.size() / 2.0, galley, fg);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

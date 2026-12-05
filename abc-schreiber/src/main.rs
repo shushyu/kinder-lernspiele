@@ -10,6 +10,7 @@ use ab_glyph::FontRef;
 use fortschritt::Fortschritt;
 use lernstand::{Ereignis, Lernstand, WOERTER};
 use gemeinsam::seite as page;
+use gemeinsam::bausteine;
 use gemeinsam::zufall::Zufall;
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Vec2,
@@ -335,7 +336,7 @@ impl App {
             ui.label(egui::RichText::new("ABC-Schreiber").size(22.0).color(INK));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                if pill(ui, "Speichern", SAVE_GREEN, Color32::WHITE).clicked() {
+                if bausteine::pille(ui, "Speichern", SAVE_GREEN, Color32::WHITE, 18.0, 44.0).clicked() {
                     self.save_sheet(now, false);
                 }
                 let confirming = now < self.confirm_new_until;
@@ -344,7 +345,7 @@ impl App {
                 } else {
                     ("Neues Blatt", LIGHT, INK)
                 };
-                if pill(ui, label, fill, fg).clicked() {
+                if bausteine::pille(ui, label, fill, fg, 18.0, 44.0).clicked() {
                     if confirming {
                         self.new_sheet();
                         self.confirm_new_until = 0.0;
@@ -358,7 +359,7 @@ impl App {
                 } else {
                     ("Von vorn", LIGHT, INK)
                 };
-                if pill(ui, label, fill, fg)
+                if bausteine::pille(ui, label, fill, fg, 18.0, 44.0)
                     .on_hover_text("Alles zurücksetzen und bei A anfangen")
                     .clicked()
                 {
@@ -374,7 +375,7 @@ impl App {
                     self.save_progress();
                 }
                 let label = if self.lern.gross { "ABC" } else { "Abc" };
-                if pill(ui, label, LIGHT, INK)
+                if bausteine::pille(ui, label, LIGHT, INK, 18.0, 44.0)
                     .on_hover_text("Großbuchstaben (wie auf den Tasten) oder normale Schreibweise")
                     .clicked()
                 {
@@ -396,7 +397,7 @@ impl App {
         for (i, (c, _)) in ABC.iter().enumerate() {
             let r = Rect::from_min_size(pos2(x, y), Vec2::splat(s));
             let resp = ui.interact(r, ui.scope_id().with(("abc", i)), Sense::CLICK);
-            let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
+            let h = bausteine::hover(ui, &resp);
             let p = ui.painter();
             let current = i == self.lern.letter;
             let (fill, fg) = if current {
@@ -413,7 +414,7 @@ impl App {
             }
             p.text(r.center(), Align2::CENTER_CENTER, c.to_string(), FontId::proportional(s * 0.56), fg);
             if self.lern.stars[i] {
-                star(p, pos2(r.right() - s * 0.1, r.top() + s * 0.1), s * 0.24, GOLD);
+                bausteine::stern(p, pos2(r.right() - s * 0.1, r.top() + s * 0.1), s * 0.24, GOLD);
             }
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !current {
                 self.select_letter(i, now);
@@ -445,7 +446,7 @@ impl App {
             }
         }
         let p = ui.painter();
-        shadow(p, rect, 6);
+        bausteine::schatten(p, rect, 6, 30);
         if let Some((tex, _, _)) = &self.tex_page {
             p.image(tex.id(), rect, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
         }
@@ -491,7 +492,7 @@ impl App {
         let card = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - dots_h));
         {
             let p = ui.painter();
-            shadow(p, card, 28);
+            bausteine::schatten(p, card, 28, 30);
             p.rect_filled(card, CornerRadius::same(28), Color32::WHITE);
         }
         let mut p = ui.painter().clone();
@@ -643,37 +644,6 @@ impl App {
             true
         });
     }
-
-    fn toast_view(&mut self, ctx: &egui::Context, now: f64) {
-        let Some((msg, t0)) = &self.toast else { return };
-        let age = now - t0;
-        if age > 3.5 {
-            self.toast = None;
-            return;
-        }
-        let alpha = if age > 3.0 { (1.0 - (age - 3.0) / 0.5) as f32 } else { 1.0 };
-        let mut lines = msg.lines();
-        let head = lines.next().unwrap_or_default().to_owned();
-        let sub: Vec<_> = lines.collect();
-        egui::Area::new(egui::Id::unique("toast"))
-            .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -96.0))
-            .interactable(false)
-            .show(ctx, |ui| {
-                ui.multiply_opacity(alpha);
-                egui::Frame::new()
-                    .fill(INK)
-                    .corner_radius(CornerRadius::same(22))
-                    .inner_margin(egui::Margin::symmetric(26, 14))
-                    .show(ui, |ui| {
-                        ui.vertical_centered(|ui| {
-                            ui.label(egui::RichText::new(head).size(24.0).color(Color32::WHITE));
-                            for l in sub {
-                                ui.label(egui::RichText::new(l).size(13.0).color(Color32::from_gray(190)));
-                            }
-                        });
-                    });
-            });
-    }
 }
 
 impl eframe::App for App {
@@ -726,7 +696,7 @@ impl eframe::App for App {
             });
 
         self.particles_view(&ctx, now);
-        self.toast_view(&ctx, now);
+        bausteine::toast(&ctx, &mut self.toast, now, 96.0, 24.0, INK);
 
         let animating = !self.particles.is_empty()
             || self.lern.fertig.is_some()
@@ -755,28 +725,6 @@ fn render_svg(ctx: &egui::Context, svg: &[u8], px: u32) -> egui::TextureHandle {
     }
     let img = egui::ColorImage::from_rgba_premultiplied([px as usize, px as usize], pm.data());
     ctx.load_texture("bild", img, egui::TextureOptions::LINEAR)
-}
-
-fn shadow(p: &Painter, rect: Rect, radius: u8) {
-    let s = egui::epaint::Shadow { offset: [0, 8], blur: 28, spread: 0, color: Color32::from_black_alpha(30) };
-    p.add(s.as_shape(rect, CornerRadius::same(radius)));
-}
-
-/// Fünfzackiger Stern aus konvexen Teilen (Mitte + 5 Zacken).
-fn star(p: &Painter, c: Pos2, r: f32, col: Color32) {
-    let ri = r * 0.45;
-    let pt = |k: usize, rad: f32| {
-        let a = -std::f32::consts::FRAC_PI_2 + k as f32 * std::f32::consts::PI / 5.0;
-        c + vec2(a.cos(), a.sin()) * rad
-    };
-    let inner: Vec<Pos2> = (0..5).map(|k| pt(2 * k + 1, ri)).collect();
-    p.add(Shape::convex_polygon(inner.clone(), col, Stroke::NONE));
-    for k in 0..5 {
-        let tip = pt(2 * k, r);
-        let a = inner[(k + 4) % 5];
-        let b = inner[k];
-        p.add(Shape::convex_polygon(vec![a, tip, b], col, Stroke::NONE));
-    }
 }
 
 fn speaker_icon(p: &Painter, c: Pos2, s: f32, col: Color32, on: bool) {
@@ -810,22 +758,12 @@ fn speaker_icon(p: &Painter, c: Pos2, s: f32, col: Color32, on: bool) {
 
 fn speaker_button(ui: &mut egui::Ui, on: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(56.0, 44.0), Sense::CLICK);
-    let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
+    let h = bausteine::hover(ui, &resp);
     let p = ui.painter();
     p.rect_filled(rect, CornerRadius::same(22), LIGHT.lerp_to_gamma(Color32::BLACK, 0.06 * h));
     speaker_icon(p, rect.center() - vec2(3.0, 0.0), 11.0, if on { INK } else { MUTED }, on);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(if on { "Ton ist an" } else { "Ton ist aus" })
-}
-
-fn pill(ui: &mut egui::Ui, text: &str, fill: Color32, fg: Color32) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(18.0), fg);
-    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 36.0, 44.0), Sense::CLICK);
-    let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
-    let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(22), fill.lerp_to_gamma(Color32::BLACK, 0.07 * h));
-    p.galley(rect.center() - galley.size() / 2.0, galley, fg);
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Fenster-/Dock-Icon.

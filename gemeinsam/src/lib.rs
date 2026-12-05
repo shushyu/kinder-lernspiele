@@ -1,6 +1,8 @@
 //! Gemeinsamer Code der drei Programme. Nur über Features einbinden, was gebraucht wird:
-//! `seite`, `ton`, `egui`. Zufall und Pfade sind immer dabei und kommen ohne egui aus.
+//! `seite`, `ton`, `egui` (Schrift, Bausteine der Oberfläche). Zufall und Pfade sind immer dabei und kommen ohne egui aus.
 
+#[cfg(feature = "egui")]
+pub mod bausteine;
 pub mod pfade;
 pub mod schrift;
 #[cfg(feature = "seite")]

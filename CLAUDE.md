@@ -8,7 +8,7 @@ Sprache im Projekt ist Deutsch: Oberfläche, READMEs, Kommentare, Commit-Texte. 
 ```bash
 cargo build --release                  # alle drei
 cargo run -p walphabet                 # eins starten (dev-Profil ist bereits optimiert)
-cargo clippy --workspace
+cargo clippy --workspace --all-targets -- -D warnings   # wie in der CI: muss sauber sein
 cargo test --workspace
 scripts/build-deb.sh walphabet         # → dist/walphabet_<version>_amd64.deb (braucht dpkg-deb)
 ```
@@ -24,20 +24,20 @@ scripts/build-deb.sh walphabet         # → dist/walphabet_<version>_amd64.deb 
 
 | Crate | Inhalt |
 |---|---|
-| `gemeinsam` | Bibliothek für alle drei: `seite.rs` (Layout/Rasterung/PNG), `ton.rs` (WAV schreiben, Abspielen), `schrift.rs` (Andika, egui-Einrichtung, Fenster-Icon), `zufall.rs`, `pfade.rs` |
+| `gemeinsam` | Bibliothek für alle drei: `seite.rs` (Layout/Rasterung/PNG), `ton.rs` (WAV schreiben, Abspielen), `schrift.rs` (Andika, egui-Einrichtung, Fenster-Icon), `bausteine.rs` (Knopf, Stern, Schatten, Toast), `zufall.rs`, `pfade.rs` |
 | `kinderschreiber` | Freies Schreiben auf A4. `main.rs` (Oberfläche, `--demo`), `editor.rs` (Tippen, Löschen, Cursor, Ausrichtung – ohne egui) |
 | `abc-schreiber` | Wort zum Bild nachtippen. `main.rs` (Oberfläche, `struct Wort`), `lernstand.rs` (Buchstabe, Wort, Sterne, `schreibweise()` – ohne egui), `fortschritt.rs` (Datei lesen/schreiben), `sound.rs` (Klänge), `woerter.rs` (26 × 5 Wörter) |
 | `walphabet` | Fallende Buchstaben fangen – Darstellung. `main.rs` (Zeichnung, Wal, Animationen, reagiert auf `Ereignis`), `ergebnisse.rs` (CSV lesen, Zeile bauen), `sound.rs` (Klänge) |
 | `walphabet-kern` | Spielregeln von Walphabet, **ohne egui**: `lib.rs` (Einstellungen, `Spiel`, `Ereignis`), `tests.rs` |
 
-`gemeinsam` hat Features, jedes Programm bindet nur ein, was es braucht: `seite` (ab_glyph, png), `ton` (rodio nur unter Windows), `egui` (eframe). `zufall` und `pfade` gehen immer und kommen ohne egui aus. Die Programme binden `seite` als `use gemeinsam::seite as page;` ein.
+`gemeinsam` hat Features, jedes Programm bindet nur ein, was es braucht: `seite` (ab_glyph, png), `ton` (rodio nur unter Windows), `egui` (eframe; `schrift`, `bausteine`). `zufall` und `pfade` gehen immer und kommen ohne egui aus. Die Programme binden `seite` als `use gemeinsam::seite as page;` ein.
 
 Je Programm:
 - `assets/` (nur ABC-Schreiber) – per `include_bytes!` eingebettet. Schrift und `OFL.txt` liegen in `gemeinsam/assets/`. Die Build-Skripte legen `gemeinsam/assets/*.txt` und `<programm>/assets/*.txt` als Lizenzen ins Paket.
 - `packaging/` – `.desktop`, `control` (`@VERSION@`/`@SIZE@` füllt `build-deb.sh`), Icon: `.svg` ist die Quelle (geht ins `.deb`), daraus `.png` 256 px (Fenster-Icon, per `include_bytes!` in `icon()`), `.ico` (Windows, über `build.rs`), `.icns` (macOS). Kein Erzeugungs-Skript im Repo; bei Icon-Änderung alle vier neu erzeugen.
 - `build.rs` – nur das Windows-Icon (`winresource`).
 
-Noch kopiert (nicht in `gemeinsam`): Knöpfe und Grafik-Hilfen (`pill`, `star`, Toast, `shadow`) – sie unterscheiden sich je Programm leicht.
+Gemeinsame Bausteine der Oberfläche in `gemeinsam/src/bausteine.rs` (Feature `egui`): `pille` (Knopf), `stern`, `schatten`, `toast`, `hover`. Maße übergibt jedes Programm (Kinderschreiber Knöpfe 52 px, ABC-Schreiber 44 px). Eigene Widgets (Farbfelder, Lautsprecher, Wal) bleiben im Programm.
 `OFL.txt` hat CRLF und steht in `.gitattributes` auf `-text` – Zeilenenden nicht „reparieren“.
 
 ## Technische Besonderheiten
@@ -94,7 +94,7 @@ Drei Stellen müssen zusammenpassen: `assets/woerter.tsv` (Buchstabe, Wort, engl
 
 - Version steht je Crate in `*/Cargo.toml`, unabhängig voneinander und vom Git-Tag. Bei Änderungen am Programm dort erhöhen; `Cargo.lock` mit committen.
 - Alles andere zentral in der Wurzel-`Cargo.toml`: `[workspace.package]` (Edition, `rust-version` 1.95 wegen eframe 0.37, Lizenz, Repo), `[workspace.dependencies]` (Versionen aller Abhängigkeiten – in den Crates nur `x.workspace = true`), `[workspace.lints]` (`unsafe_code = "forbid"`). Neue Abhängigkeit → erst dort eintragen.
-- `ci.yml` baut bei jedem Push/PR auf Linux, lässt Clippy (Warnungen brechen nicht ab) und `cargo test` laufen.
+- `ci.yml` baut bei jedem Push/PR auf Linux, lässt Clippy (`-D warnings`: jede Warnung bricht ab) und `cargo test` laufen.
 - Tag `v*` pushen → `.github/workflows/release.yml` baut Linux, Windows und macOS und veröffentlicht ein Release, wenn alle gelingen. Nur nach ausdrücklicher Anweisung.
 - Linux-Ziel: Ubuntu 20.04+, amd64, glibc 2.31 über `cargo-zigbuild`. Neue Systembibliotheken in allen `packaging/control` unter `Depends` eintragen.
 - Windows: MSVC, `crt-static`, Icon über `build.rs`. macOS: universal (`lipo`), Ad-hoc-Signatur, ab 11.0. Plattform-Code per `cfg` in `gemeinsam/src/ton.rs`.

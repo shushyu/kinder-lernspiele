@@ -13,11 +13,11 @@ Bei Darstellungsfehlern hilft ein Bildschirmfoto.
 # Rust 1.95 oder neuer: https://rustup.rs
 cargo build                       # alle drei
 cargo run -p walphabet            # eins starten
-cargo clippy --workspace
+cargo clippy --workspace --all-targets -- -D warnings   # muss ohne Warnung durchlaufen (CI)
 cargo test --workspace
 ```
 
-Automatische Tests gibt es erst wenige. Prüfen heißt deshalb auch: bauen, starten, ansehen. Hilfen:
+Automatische Tests decken nur die reine Logik ab. Die Oberfläche prüfen heißt: bauen, starten, ansehen. Hilfen:
 
 - `cargo run -p kinderschreiber -- --demo out.png` rendert eine Beispielseite ohne Fenster.
 - `WALPHABET_TEMPO=4 cargo run -p walphabet` lässt das Spiel viermal so schnell laufen.
