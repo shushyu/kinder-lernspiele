@@ -264,3 +264,95 @@ pub fn export_png(font: &FontRef, doc: &Doc, path: &Path) -> Result<(), Box<dyn 
     writer.finish()?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCHWARZ: Rgb = Rgb(0, 0, 0);
+
+    fn doc(text: &str) -> Doc {
+        let mut d = Doc::new(Rgb(255, 255, 255), 54.0);
+        d.letters = text.chars().map(|ch| Letter { ch, color: SCHWARZ }).collect();
+        d.aligns = vec![Align::Left; text.matches('\n').count() + 1];
+        d
+    }
+
+    #[test]
+    fn eine_cursorposition_mehr_als_zeichen() {
+        let f = font();
+        for t in ["", "A", "Hallo Mama!", "a\nb\n\nc", "\tEinzug\tund Tab", "ÄÖÜ äöü ß 123"] {
+            let lay = layout(&f, &doc(t));
+            assert_eq!(lay.carets.len(), t.chars().count() + 1, "{t:?}");
+        }
+    }
+
+    #[test]
+    fn leerzeichen_und_tabs_werden_nicht_gezeichnet() {
+        let lay = layout(&font(), &doc("a b\tc\nd"));
+        let zeichen: String = lay.glyphs.iter().map(|g| g.ch).collect();
+        assert_eq!(zeichen, "abcd");
+    }
+
+    #[test]
+    fn absatz_zaehlt_zeilenumbrueche() {
+        let d = doc("ab\ncd\nef");
+        assert_eq!(d.para_of(0), 0);
+        assert_eq!(d.para_of(2), 0); // vor dem ersten '\n'
+        assert_eq!(d.para_of(3), 1);
+        assert_eq!(d.para_of(8), 2);
+    }
+
+    #[test]
+    fn langer_text_wird_umbrochen_ohne_woerter_zu_trennen() {
+        let t = "Der Hund heißt Bello und spielt gern im Garten mit dem Ball";
+        let lay = layout(&font(), &doc(t));
+        let letzte = lay.carets.last().unwrap().line;
+        assert!(letzte > 0, "Text sollte mehrere Zeilen brauchen");
+        // Innerhalb eines Worts bleibt die Zeile gleich (Umbruch nur an Leerzeichen)
+        let cs: Vec<char> = t.chars().collect();
+        for i in 1..cs.len() {
+            if cs[i - 1] != ' ' && cs[i] != ' ' {
+                assert_eq!(lay.carets[i - 1].line, lay.carets[i].line, "Wort bei {i} getrennt");
+            }
+        }
+        // Alles bleibt zwischen den Rändern
+        for g in &lay.glyphs {
+            assert!(g.x >= MARGIN - 0.5 && g.x <= PAGE_W as f32 - MARGIN, "{} bei x = {}", g.ch, g.x);
+        }
+    }
+
+    #[test]
+    fn ausrichtung_rechts_endet_am_rand() {
+        let mut d = doc("Hallo");
+        d.aligns = vec![Align::Right];
+        let lay = layout(&font(), &d);
+        let ende = lay.carets[5].x;
+        assert!((ende - (PAGE_W as f32 - MARGIN)).abs() < 1.0, "Ende bei {ende}");
+
+        d.aligns = vec![Align::Center];
+        let lay = layout(&font(), &d);
+        let mitte = (lay.carets[0].x + lay.carets[5].x) / 2.0;
+        assert!((mitte - PAGE_W as f32 / 2.0).abs() < 1.0, "Mitte bei {mitte}");
+    }
+
+    #[test]
+    fn volle_seite_meldet_ueberlauf() {
+        assert!(!layout(&font(), &doc("")).overflow);
+        assert!(!layout(&font(), &doc(&"a\n".repeat(10))).overflow);
+        assert!(layout(&font(), &doc(&"a\n".repeat(200))).overflow);
+    }
+
+    #[test]
+    fn export_ist_a4_mit_300_dpi() {
+        let pfad = std::env::temp_dir().join(format!("gemeinsam-test-{}.png", std::process::id()));
+        export_png(&font(), &doc("Test"), &pfad).unwrap();
+        let dec = png::Decoder::new(std::io::BufReader::new(File::open(&pfad).unwrap()));
+        let reader = dec.read_info().unwrap();
+        let info = reader.info();
+        assert_eq!((info.width, info.height), (PAGE_W, PAGE_H));
+        let dims = info.pixel_dims.unwrap();
+        assert_eq!((dims.xppu, dims.yppu), (11811, 11811));
+        let _ = std::fs::remove_file(pfad);
+    }
+}

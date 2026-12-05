@@ -1,12 +1,14 @@
 // Windows: kein Konsolenfenster in der Release-Version
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ergebnisse;
 mod sound;
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Vec2,
     pos2, vec2,
 };
+use ergebnisse::Ergebnis;
 use gemeinsam::zufall::Zufall;
 use std::{path::PathBuf, time::Duration};
 
@@ -113,19 +115,13 @@ struct Particle {
     size: f32,
 }
 
-struct Result {
-    name: String,
-    gefangen: usize,
-    gegessen_buchstaben: String,
-}
-
 struct App {
     sound: sound::Sound,
     ton: bool,
     hilfe: bool,
     screen: Screen,
     name: String,
-    results: Vec<Result>,
+    results: Vec<Ergebnis>,
 
     // Runde
     gt: f32, // Spielzeit (läuft nur, wenn nicht pausiert)
@@ -169,22 +165,9 @@ fn results_file() -> PathBuf {
     gemeinsam::pfade::daten("walphabet").join("ergebnisse.csv")
 }
 
-fn load_results() -> Vec<Result> {
+fn load_results() -> Vec<Ergebnis> {
     let Ok(s) = std::fs::read_to_string(results_file()) else { return Vec::new() };
-    s.lines()
-        .skip(1)
-        .filter_map(|l| {
-            let f: Vec<&str> = l.split(';').collect();
-            if f.len() < 5 {
-                return None;
-            }
-            Some(Result {
-                name: f[1].to_owned(),
-                gefangen: f[2].parse().ok()?,
-                gegessen_buchstaben: f[4].to_owned(),
-            })
-        })
-        .collect()
+    ergebnisse::lesen(&s)
 }
 
 impl App {
@@ -302,22 +285,16 @@ impl App {
         }
         let neu = !f.exists();
         let eaten: String = self.eaten.iter().map(|e| e.0).collect();
-        let line = format!(
-            "{};{};{};{};{}\n",
-            chrono::Local::now().format("%Y-%m-%d %H:%M"),
-            self.name.replace(';', " "),
-            self.caught.len(),
-            self.eaten.len(),
-            eaten
-        );
+        let datum = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
+        let line = ergebnisse::zeile(&datum, &self.name, self.caught.len(), &eaten);
         use std::io::Write;
         if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&f) {
             if neu {
-                let _ = file.write_all(b"datum;name;gefangen;gegessen;gegessene_buchstaben\n");
+                let _ = file.write_all(ergebnisse::KOPF.as_bytes());
             }
             let _ = file.write_all(line.as_bytes());
         }
-        self.results.push(Result {
+        self.results.push(Ergebnis {
             name: self.name.clone(),
             gefangen: self.caught.len(),
             gegessen_buchstaben: eaten,

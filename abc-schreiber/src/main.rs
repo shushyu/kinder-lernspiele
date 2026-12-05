@@ -1,10 +1,12 @@
 // Windows: kein Konsolenfenster in der Release-Version
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod fortschritt;
 mod sound;
 mod woerter;
 
 use ab_glyph::FontRef;
+use fortschritt::Fortschritt;
 use gemeinsam::seite as page;
 use gemeinsam::zufall::Zufall;
 use eframe::egui::{
@@ -160,55 +162,27 @@ impl App {
 
     fn load(&mut self) {
         let Ok(s) = std::fs::read_to_string(data_file()) else { return };
-        for line in s.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
-            match k {
-                "buchstabe" => {
-                    if let Some(i) = ABC.iter().position(|(c, _)| c.to_string() == v) {
-                        self.letter = i;
-                    }
-                }
-                "sterne" => {
-                    for c in v.chars() {
-                        if let Some(i) = ABC.iter().position(|(l, _)| *l == c) {
-                            self.stars[i] = true;
-                        }
-                    }
-                }
-                "gross" => self.gross = v != "0",
-                "ton" => self.ton = v != "0",
-                _ => {
-                    if let (Some(i), Ok(n)) = (ABC.iter().position(|(l, _)| l.to_string() == k), v.parse::<u8>()) {
-                        self.progress[i] = n.min(4);
-                    }
-                }
-            }
-        }
+        let f = fortschritt::lesen(&s);
+        self.letter = f.letter;
+        self.gross = f.gross;
+        self.ton = f.ton;
+        self.progress = f.progress;
+        self.stars = f.stars;
     }
 
     fn save_progress(&self) {
-        let mut s = format!(
-            "buchstabe={}\ngross={}\nton={}\nsterne=",
-            ABC[self.letter].0,
-            self.gross as u8,
-            self.ton as u8
-        );
-        for (i, (c, _)) in ABC.iter().enumerate() {
-            if self.stars[i] {
-                s.push(*c);
-            }
-        }
-        s.push('\n');
-        for (i, (c, _)) in ABC.iter().enumerate() {
-            if self.progress[i] > 0 {
-                s.push_str(&format!("{c}={}\n", self.progress[i]));
-            }
-        }
-        let f = data_file();
-        if let Some(d) = f.parent() {
+        let f = Fortschritt {
+            letter: self.letter,
+            gross: self.gross,
+            ton: self.ton,
+            progress: self.progress,
+            stars: self.stars,
+        };
+        let pfad = data_file();
+        if let Some(d) = pfad.parent() {
             let _ = std::fs::create_dir_all(d);
         }
-        let _ = std::fs::write(f, s);
+        let _ = std::fs::write(pfad, fortschritt::schreiben(&f));
     }
 
     // ----- Wort -----
@@ -219,14 +193,7 @@ impl App {
 
     /// Zielwort in der gewählten Schreibweise.
     fn target(&self) -> Vec<char> {
-        let t = self.current().text;
-        if self.gross || matches!(t, "CD" | "ICE") {
-            return t.chars().collect();
-        }
-        let mut cs = t.chars();
-        let mut v: Vec<char> = cs.next().into_iter().collect();
-        v.extend(cs.flat_map(|c| c.to_lowercase()));
-        v
+        schreibweise(self.current().text, self.gross)
     }
 
     fn rand(&mut self) -> f32 {
@@ -834,6 +801,18 @@ impl eframe::App for App {
 
 // ---------- Hilfen / Widgets ----------
 
+/// Wort in der gewählten Schreibweise: GROSS wie auf den Tasten, sonst „Affe“.
+/// Abkürzungen bleiben immer groß.
+fn schreibweise(wort: &str, gross: bool) -> Vec<char> {
+    if gross || matches!(wort, "CD" | "ICE") {
+        return wort.chars().collect();
+    }
+    let mut cs = wort.chars();
+    let mut v: Vec<char> = cs.next().into_iter().collect();
+    v.extend(cs.flat_map(|c| c.to_lowercase()));
+    v
+}
+
 fn render_svg(ctx: &egui::Context, svg: &[u8], px: u32) -> egui::TextureHandle {
     let px = px.max(8);
     let mut pm = resvg::tiny_skia::Pixmap::new(px, px).expect("pixmap");
@@ -936,4 +915,27 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native("ABC-Schreiber", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(v: Vec<char>) -> String {
+        v.into_iter().collect()
+    }
+
+    #[test]
+    fn schreibweise_gross_und_normal() {
+        assert_eq!(text(schreibweise("AFFE", true)), "AFFE");
+        assert_eq!(text(schreibweise("AFFE", false)), "Affe");
+        assert_eq!(text(schreibweise("LÖWE", false)), "Löwe");
+        assert_eq!(text(schreibweise("WÜRFEL", false)), "Würfel");
+    }
+
+    #[test]
+    fn abkuerzungen_bleiben_gross() {
+        assert_eq!(text(schreibweise("CD", false)), "CD");
+        assert_eq!(text(schreibweise("ICE", false)), "ICE");
+    }
 }

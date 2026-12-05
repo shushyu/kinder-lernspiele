@@ -185,3 +185,51 @@ pub static ABC: [(char, [Wort; 5]); 26] = [
         Wort { text: "ZAUBERSTAB", svg: include_bytes!("../assets/bilder/zauberstab.svg") },
     ]),
 ];
+
+/// Prüft die von Hand gepflegte Liste gegen die Regeln aus CLAUDE.md.
+#[cfg(test)]
+mod tests {
+    use super::ABC;
+
+    #[test]
+    fn alle_buchstaben_der_reihe_nach() {
+        let b: String = ABC.iter().map(|(c, _)| *c).collect();
+        assert_eq!(b, "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    }
+
+    #[test]
+    fn woerter_gross_mit_anlaut_und_kurz_vor_lang() {
+        for (c, ws) in ABC.iter() {
+            for w in ws {
+                assert_eq!(w.text, w.text.to_uppercase(), "{} nicht GROSS", w.text);
+                // X und Y dürfen den Buchstaben irgendwo im Wort haben (AXT, BABY)
+                if matches!(c, 'X' | 'Y') {
+                    assert!(w.text.contains(*c), "{} ohne {c}", w.text);
+                } else {
+                    assert!(w.text.starts_with(*c), "{} beginnt nicht mit {c}", w.text);
+                }
+            }
+            let laengen: Vec<usize> = ws.iter().map(|w| w.text.chars().count()).collect();
+            assert!(laengen.windows(2).all(|p| p[0] <= p[1]), "{c}: nicht kurz → lang: {laengen:?}");
+        }
+    }
+
+    #[test]
+    fn jedes_wort_nur_einmal() {
+        let mut alle: Vec<&str> = ABC.iter().flat_map(|(_, ws)| ws.iter().map(|w| w.text)).collect();
+        alle.sort();
+        let n = alle.len();
+        alle.dedup();
+        assert_eq!(alle.len(), n);
+    }
+
+    #[test]
+    fn alle_bilder_lassen_sich_laden() {
+        for (_, ws) in ABC.iter() {
+            for w in ws {
+                let baum = resvg::usvg::Tree::from_data(w.svg, &resvg::usvg::Options::default());
+                assert!(baum.is_ok(), "Bild zu {} kaputt", w.text);
+            }
+        }
+    }
+}

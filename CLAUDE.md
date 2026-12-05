@@ -9,10 +9,11 @@ Sprache im Projekt ist Deutsch: Oberfläche, READMEs, Kommentare, Commit-Texte. 
 cargo build --release                  # alle drei
 cargo run -p walphabet                 # eins starten (dev-Profil ist bereits optimiert)
 cargo clippy --workspace
+cargo test --workspace
 scripts/build-deb.sh walphabet         # → dist/walphabet_<version>_amd64.deb (braucht dpkg-deb)
 ```
 
-- **Es gibt keine Tests.** Prüfen heißt: bauen und ansehen. Hilfen dafür:
+- **Tests nur für reine Logik** (`#[cfg(test)]` im selben Modul): `seite.rs`, `zufall.rs`, `fortschritt.rs`, `ergebnisse.rs`, `schreibweise()`, Wortliste (`woerter.rs` prüft Anlaut, kurz → lang, Bilder ladbar). Oberfläche prüfen heißt weiterhin: bauen und ansehen. Hilfen dafür:
   - `cargo run -p kinderschreiber -- --demo out.png` – rendert eine Beispielseite ohne GUI (prüft `seite.rs`)
   - `WALPHABET_TEMPO=4 cargo run -p walphabet` – Spiel 4× schneller
 - Windows und macOS werden nur auf GitHub Actions gebaut. Plattform-Code prüfen: Workflow „Release“ von Hand starten (Actions → Run workflow) → Pakete als Artefakt, **ohne** Release.
@@ -25,8 +26,8 @@ scripts/build-deb.sh walphabet         # → dist/walphabet_<version>_amd64.deb 
 |---|---|
 | `gemeinsam` | Bibliothek für alle drei: `seite.rs` (Layout/Rasterung/PNG), `ton.rs` (WAV schreiben, Abspielen), `schrift.rs` (Andika, egui-Einrichtung, Fenster-Icon), `zufall.rs`, `pfade.rs` |
 | `kinderschreiber` | Freies Schreiben auf A4. `main.rs` (UI, Editor, `--demo`) |
-| `abc-schreiber` | Wort zum Bild nachtippen. `main.rs` (auch `struct Wort`), `sound.rs` (Klänge), `woerter.rs` (26 × 5 Wörter) |
-| `walphabet` | Fallende Buchstaben fangen. `main.rs` (Spiel und Zeichnung, alles in `ui`), `sound.rs` (Klänge) |
+| `abc-schreiber` | Wort zum Bild nachtippen. `main.rs` (auch `struct Wort`, `schreibweise()`), `fortschritt.rs` (Datei lesen/schreiben), `sound.rs` (Klänge), `woerter.rs` (26 × 5 Wörter) |
+| `walphabet` | Fallende Buchstaben fangen. `main.rs` (Spiel und Zeichnung, alles in `ui`), `ergebnisse.rs` (CSV lesen, Zeile bauen), `sound.rs` (Klänge) |
 
 `gemeinsam` hat Features, jedes Programm bindet nur ein, was es braucht: `seite` (ab_glyph, png), `ton` (rodio nur unter Windows), `egui` (eframe). `zufall` und `pfade` gehen immer und kommen ohne egui aus. Die Programme binden `seite` als `use gemeinsam::seite as page;` ein.
 
@@ -47,7 +48,6 @@ Noch kopiert (nicht in `gemeinsam`): Knöpfe und Grafik-Hilfen (`pill`, `star`, 
 - **Walphabet hat keine Panels**: alles wird mit einem `Painter` über `ctx.content_rect()` gezeichnet, Zeichenreihenfolge = Ebenen. Klickflächen über `button()` → `ui.interact(rect, ui.scope_id().with(id), …)`.
 - **Walphabet hat zwei Uhren**: `gt` = Spielzeit (steht bei Pause), `t` = Animation (läuft immer). Spiellogik nur mit `gt`.
 - **Walphabet ist endlos**: `schwung` steuert Falltempo und Buchstabenzahl (Konstanten oben in `main.rs`). Ende nur, wenn `bauch` voll ist. `eaten` = alle gefressenen (für CSV), `bauch` = aktueller Inhalt (Goldblasen leeren ihn). Es fallen nur A–Z; die Tasten-Hilfe ist fest QWERTZ (`ROWS`).
-- Walphabet `main.rs` definiert `struct Result` (ein Ergebnis) – das überdeckt `std::result::Result`.
 - Klang: WAVs werden beim Start nach `~/.cache/<app>/` erzeugt und über `paplay`/`pw-play`/`aplay` abgespielt, macOS über `afplay`. Nur Windows nutzt ein Audio-Crate (`rodio`); Linux soll bewusst ohne bleiben. Geht nichts, bleibt es still.
 - Der Windows-Player liest die eigenen WAVs mit festem 44-Byte-Kopf als 16 Bit mono mit `RATE`. Wer `write_wav` ändert, muss den `#[cfg(windows)]`-Teil in `ton.rs` mitziehen – der Fehler fällt nur unter Windows auf.
 - Zufall: eigener Xorshift (`gemeinsam::zufall::Zufall`, in den Programmen über `rand()`), kein `rand`-Crate. Abhängigkeiten bewusst klein halten.
@@ -56,12 +56,14 @@ Noch kopiert (nicht in `gemeinsam`): Knöpfe und Grafik-Hilfen (`pill`, `star`, 
 
 ## Nutzerdaten – Formate kompatibel halten
 
+Die Tests in `fortschritt.rs` und `ergebnisse.rs` legen das genaue Format fest – schlagen sie fehl, ist die Datei inkompatibel geworden.
+
 Pfade über `gemeinsam::pfade` (`daten`, `bilder`, `cache` → `dirs`); unten die Linux-Pfade, Windows/macOS siehe Haupt-README.
 
 | Datei | Format |
 |---|---|
-| `~/.local/share/abc-schreiber/fortschritt.txt` | `schlüssel=wert`: `buchstabe=A`, `gross=0/1`, `ton=0/1`, `sterne=` Buchstaben mit Stern, dazu `A=1`…`A=4` = geschaffte Wörter der laufenden Runde (beim 5. → Stern, Zähler 0, Zeile fällt weg) |
-| `~/.local/share/walphabet/ergebnisse.csv` | `datum;name;gefangen;gegessen;gegessene_buchstaben` (Kopfzeile, nur anhängen; `;` im Namen wird Leerzeichen). Daraus beim Start: bekannte Namen, Rekord, Gewichtung gefressener Buchstaben |
+| `~/.local/share/abc-schreiber/fortschritt.txt` (`fortschritt.rs`) | `schlüssel=wert`: `buchstabe=A`, `gross=0/1`, `ton=0/1`, `sterne=` Buchstaben mit Stern, dazu `A=1`…`A=4` = geschaffte Wörter der laufenden Runde (beim 5. → Stern, Zähler 0, Zeile fällt weg) |
+| `~/.local/share/walphabet/ergebnisse.csv` (`ergebnisse.rs`) | `datum;name;gefangen;gegessen;gegessene_buchstaben` (Kopfzeile, nur anhängen; `;` im Namen wird Leerzeichen). Daraus beim Start: bekannte Namen, Rekord, Gewichtung gefressener Buchstaben |
 | `~/Bilder/Kinderschreiber/Seite_*.png`, `~/Bilder/ABC-Schreiber/Blatt_*.png` | Export |
 
 Nicht gespeichert werden die Einstellungen des Kinderschreibers sowie Ton und Tasten-Hilfe im Walphabet.
@@ -73,7 +75,7 @@ Drei Stellen müssen zusammenpassen: `assets/woerter.tsv` (Buchstabe, Wort, engl
 
 - Genau 5 Wörter je Buchstabe, GROSS geschrieben, kurz → lang. Die 5 ist auch fest verdrahtet: Typ `[Wort; 5]`, in `main.rs` `% 5`, `word == 4`, `min(4)`, 5 Punkte.
 - Klarer Anlaut (bei S kein Sch/Sp/St). X und Y dürfen den Buchstaben im Wort haben (AXT, BABY). Umlaute im Wort sind möglich (LÖWE, WÜRFEL).
-- Abkürzungen, die auch im Modus „Abc“ groß bleiben (CD, ICE), in `target()` eintragen.
+- Abkürzungen, die auch im Modus „Abc“ groß bleiben (CD, ICE), in `schreibweise()` eintragen.
 - Bilder: Fluent Emoji Flat (MIT) oder selbst gezeichnet. Zahlen mitziehen: Haupt-README „Drittinhalte“ und `abc-schreiber/README.md` (126 + 4 eigene, mit Namen), `packaging/control` (130 Bildkarten).
 
 ## Gestaltungsregeln (bewusste Entscheidungen)
