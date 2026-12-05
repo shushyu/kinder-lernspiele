@@ -10,38 +10,14 @@ use eframe::egui::{
 };
 use ergebnisse::Ergebnis;
 use gemeinsam::zufall::Zufall;
+use walphabet_kern::{BAUCH, Blase, Ereignis, Farbe, STUFE, Spiel};
 use std::{path::PathBuf, time::Duration};
 
-// ---------- Spiel-Einstellungen ----------
+// Spielregeln und Einstellungen (Tempo, Bauch, Stufen, Goldblasen): Crate `walphabet-kern`.
 
-// Endlos: Das Spiel wird von `schwung` gesteuert. Er wächst mit der Zeit und mit jedem Fang,
-// frisst der Wal, gibt es eine kleine Verschnaufpause. Nach oben gibt es kaum eine Grenze.
-
-/// So viele Buchstaben passen in den Wal – dann ist er satt und schläft ein (Rundenende).
-const BAUCH: usize = 10;
-/// Gefangene Buchstaben je Stufe. Jede neue Stufe: neuer Himmel + Regenschauer.
-const STUFE: usize = 10;
-
-/// Fallzeit zu Beginn (Sekunden), halbiert sich bei schwung = FALL_HALB
-const FALL_START: f32 = 12.0;
-const FALL_HALB: f32 = 90.0;
-const FALL_MIN: f32 = 1.6;
-/// Abstand zwischen zwei Buchstaben zu Beginn (Sekunden), halbiert sich bei schwung = ABSTAND_HALB
-const ABSTAND_START: f32 = 4.5;
-const ABSTAND_HALB: f32 = 30.0;
-const ABSTAND_MIN: f32 = 0.14;
-/// Höchstens so viele Buchstaben gleichzeitig in der Luft (muss deutlich unter 26 bleiben)
-const MAX_LUFT: usize = 16;
-
-const SCHWUNG_ZEIT: f32 = 0.3; // je Sekunde
-const SCHWUNG_FANG: f32 = 0.5; // je gefangenem Buchstaben
-const SCHWUNG_PAUSE: f32 = 7.0; // Abzug, wenn der Wal frisst
-/// Mindest-Schwung je Spielsekunde: auch mit Verschnaufpausen wird es immer schneller
-const SCHWUNG_BODEN: f32 = 0.12;
-
-/// Goldblase: Wahrscheinlichkeit je Buchstabe (nur wenn der Wal etwas im Bauch hat) und Wirkung
-const GOLD_CHANCE: f32 = 0.08;
-const GOLD_LEERT: usize = 2;
+/// Dauer der Flug-Animationen; erst danach erscheint der Buchstabe in der Seitenleiste.
+const FANG_FLUG: f32 = 0.7;
+const FRESS_FLUG: f32 = 0.5;
 
 // ---------- Farben (pastell) ----------
 
@@ -74,6 +50,13 @@ fn hex(c: u32) -> Color32 {
     Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
 }
 
+fn farbe(f: Farbe) -> Color32 {
+    match f {
+        Farbe::Gold => GOLD,
+        Farbe::Blase(i) => hex(BUBBLES[i % BUBBLES.len()]),
+    }
+}
+
 // ---------- Zustand ----------
 
 #[derive(PartialEq, Clone, Copy)]
@@ -81,16 +64,6 @@ enum Screen {
     Name,
     Play,
     End,
-}
-
-struct Falling {
-    ch: char,
-    x: f32, // 0..1 der Spielfläche
-    t0: f32,
-    dur: f32,
-    color: Color32,
-    phase: f32,
-    gold: bool,
 }
 
 enum Target {
@@ -124,28 +97,13 @@ struct App {
     results: Vec<Ergebnis>,
 
     // Runde
-    gt: f32, // Spielzeit (läuft nur, wenn nicht pausiert)
+    spiel: Spiel,
     paused: bool,
-    spawned: usize,
-    last_spawn: f32,
-    falling: Vec<Falling>,
     flies: Vec<Fly>,
-    caught: Vec<(char, Color32, f32)>, // (Buchstabe, Farbe, sichtbar ab)
-    eaten: Vec<(char, Color32, f32)>, // alle, die der Wal je gefressen hat
-    bauch: Vec<(char, Color32, f32)>, // was gerade im Bauch ist (Goldblasen leeren ihn)
-    schwung: f32,
-    schauer: usize, // so viele Buchstaben fallen noch aus dem Regenschauer
-    regen: f32,     // 0..1 sichtbarer Regen
-    himmel: f32,    // weich mitlaufende Stufe
+    regen: f32,  // 0..1 sichtbarer Regen
+    himmel: f32, // weich mitlaufende Stufe
     banner: Option<(String, f32)>, // (Text, Spielzeit)
-    satt_ab: Option<f32>, // Spielzeit, ab der der Wal satt ist
-    eaten_count: [u8; 26],
-    prev_eaten: String,
-    last_ch: char,
-    streak: usize,
-    color_i: usize,
     saved: bool,
-    best: usize,
 
     // Wal
     wx: f32,
@@ -180,28 +138,13 @@ impl App {
             screen: Screen::Name,
             name: String::new(),
             results: load_results(),
-            gt: 0.0,
+            spiel: Spiel::neu(0, "", Zufall::aus_uhrzeit()),
             paused: false,
-            spawned: 0,
-            last_spawn: 0.0,
-            falling: Vec::new(),
             flies: Vec::new(),
-            caught: Vec::new(),
-            eaten: Vec::new(),
-            bauch: Vec::new(),
-            schwung: 0.0,
-            schauer: 0,
             regen: 0.0,
             himmel: 0.0,
             banner: None,
-            satt_ab: None,
-            eaten_count: [0; 26],
-            prev_eaten: String::new(),
-            last_ch: ' ',
-            streak: 0,
-            color_i: 0,
             saved: false,
-            best: 0,
             wx: 0.5,
             wv: 0.0,
             facing: 1.0,
@@ -235,38 +178,27 @@ impl App {
     fn start_round(&mut self) {
         let name = self.name.trim().to_owned();
         self.name = name;
-        self.best = self
+        let rekord = self
             .results
             .iter()
             .filter(|r| r.name.eq_ignore_ascii_case(&self.name))
             .map(|r| r.gefangen)
             .max()
             .unwrap_or(0);
-        self.prev_eaten = self
+        let vorher = self
             .results
             .iter()
             .rev()
             .find(|r| r.name.eq_ignore_ascii_case(&self.name))
             .map(|r| r.gegessen_buchstaben.clone())
             .unwrap_or_default();
-        self.gt = 0.0;
+        self.spiel = Spiel::neu(rekord, &vorher, Zufall::aus_uhrzeit());
         self.paused = false;
-        self.spawned = 0;
-        self.last_spawn = -10.0;
-        self.falling.clear();
         self.flies.clear();
-        self.caught.clear();
-        self.eaten.clear();
-        self.bauch.clear();
-        self.schwung = 0.0;
-        self.schauer = 0;
         self.regen = 0.0;
         self.himmel = 0.0;
         self.banner = None;
-        self.satt_ab = None;
         self.chomp_at = -10.0;
-        self.eaten_count = [0; 26];
-        self.streak = 0;
         self.saved = false;
         self.screen = Screen::Play;
         if self.ton {
@@ -275,7 +207,7 @@ impl App {
     }
 
     fn save_result(&mut self) {
-        if self.saved || (self.caught.is_empty() && self.eaten.is_empty()) {
+        if self.saved || self.spiel.leer() {
             return;
         }
         self.saved = true;
@@ -284,9 +216,9 @@ impl App {
             let _ = std::fs::create_dir_all(d);
         }
         let neu = !f.exists();
-        let eaten: String = self.eaten.iter().map(|e| e.0).collect();
+        let eaten = self.spiel.gefressene_buchstaben();
         let datum = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
-        let line = ergebnisse::zeile(&datum, &self.name, self.caught.len(), &eaten);
+        let line = ergebnisse::zeile(&datum, &self.name, self.spiel.gefangen.len(), &eaten);
         use std::io::Write;
         if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&f) {
             if neu {
@@ -296,45 +228,15 @@ impl App {
         }
         self.results.push(Ergebnis {
             name: self.name.clone(),
-            gefangen: self.caught.len(),
+            gefangen: self.spiel.gefangen.len(),
             gegessen_buchstaben: eaten,
         });
     }
 
-    // ----- Spiellogik -----
-
-    /// Aktuelle Stufe, ab 1.
-    fn stufe(&self) -> usize {
-        self.caught.len() / STUFE + 1
-    }
-
-    fn fallzeit(&self) -> f32 {
-        (FALL_START / (1.0 + self.schwung / FALL_HALB)).max(FALL_MIN)
-    }
-
-    fn abstand(&self) -> f32 {
-        if self.schauer > 0 {
-            return 0.45;
-        }
-        let a = (ABSTAND_START / (1.0 + self.schwung / ABSTAND_HALB)).max(ABSTAND_MIN);
-        // leerer Himmel: gleich weiter, damit keine Langeweile aufkommt
-        if self.falling.is_empty() { a.min(0.5) } else { a }
-    }
-
-    /// So viele Buchstaben dürfen gleichzeitig fallen: erst 1, bald 2, dann immer mehr.
-    fn max_gleichzeitig(&self) -> usize {
-        if self.schauer > 0 {
-            return MAX_LUFT;
-        }
-        (1 + ((self.schwung + 8.0) / 14.0) as usize).min(MAX_LUFT)
-    }
-
-    fn ist_satt(&self) -> bool {
-        self.satt_ab.is_some()
-    }
+    // ----- Spiel → Darstellung -----
 
     fn melde(&mut self, text: impl Into<String>) {
-        self.banner = Some((text.into(), self.gt));
+        self.banner = Some((text.into(), self.spiel.gt));
     }
 
     fn funken(&mut self, pos: Pos2, n: usize, col: Color32) {
@@ -347,118 +249,22 @@ impl App {
         }
     }
 
-    fn spawn(&mut self) {
-        // Gewichtung: Buchstaben, die der Wal gefressen hat, kommen öfter wieder
-        let mut w = [0f32; 26];
-        for (i, c) in ('A'..='Z').enumerate() {
-            let busy = self.falling.iter().any(|f| f.ch == c) || c == self.last_ch;
-            w[i] = if busy {
-                0.0
-            } else {
-                1.0 + 1.5 * (self.eaten_count[i].min(2)) as f32 + if self.prev_eaten.contains(c) { 1.0 } else { 0.0 }
-            };
-        }
-        let sum: f32 = w.iter().sum();
-        let mut r = self.rand() * sum;
-        let mut ch = 'A';
-        for (i, c) in ('A'..='Z').enumerate() {
-            if r < w[i] {
-                ch = c;
-                break;
-            }
-            r -= w[i];
-        }
-        // x-Position: von mehreren Versuchen den mit dem größten Abstand zu den Buchstaben oben nehmen
-        let (mut x, mut frei) = (0.5, -1.0);
-        for _ in 0..12 {
-            let vx = 0.08 + 0.84 * self.rand();
-            let d = self
-                .falling
-                .iter()
-                .filter(|f| (self.gt - f.t0) / f.dur < 0.45)
-                .map(|f| (f.x - vx).abs())
-                .fold(1.0, f32::min);
-            if d > frei {
-                (x, frei) = (vx, d);
-            }
-        }
-        // leicht unterschiedlich schnell; im Schauer etwas sanfter
-        let mut dur = self.fallzeit() * (0.88 + 0.24 * self.rand());
-        if self.schauer > 0 {
-            dur *= 1.3;
-            self.schauer -= 1;
-        }
-        let phase = self.rand() * std::f32::consts::TAU;
-        let gold = !self.bauch.is_empty() && !self.falling.iter().any(|f| f.gold) && self.rand() < GOLD_CHANCE;
-        let color = if gold { GOLD } else { hex(BUBBLES[self.color_i % BUBBLES.len()]) };
-        self.color_i += 1;
-        // bei dichtem Regen kein Dauer-Pling
-        if self.ton && self.gt - self.last_spawn > 1.0 {
-            self.sound.pling();
-        }
-        self.falling.push(Falling { ch, x, t0: self.gt, dur, color, phase, gold });
-        self.spawned += 1;
-        self.last_spawn = self.gt;
-        self.last_ch = ch;
-    }
-
     fn update_game(&mut self, dt: f32, play: Rect, water_y: f32) {
-        self.gt += dt;
-        let gt = self.gt;
-
-        // neue Buchstaben
-        if !self.ist_satt() {
-            self.schwung += dt * SCHWUNG_ZEIT;
-            let first_delay = if self.spawned == 0 { 1.5 } else { 0.0 };
-            if self.falling.len() < self.max_gleichzeitig()
-                && gt - self.last_spawn > self.abstand()
-                && gt > first_delay
-            {
-                self.spawn();
-            }
+        for e in self.spiel.schritt(dt) {
+            self.ereignis(e, play, water_y);
         }
-        let regen_ziel = if self.schauer > 0 { 1.0 } else { 0.0 };
+        let gt = self.spiel.gt;
+        let regen_ziel = if self.spiel.schauer > 0 { 1.0 } else { 0.0 };
         self.regen += (regen_ziel - self.regen).clamp(-dt * 0.8, dt * 2.0);
-        self.himmel += ((self.stufe() - 1) as f32 - self.himmel).clamp(0.0, dt * 0.6);
-
-        // Buchstabe erreicht das Wasser → Wal frisst
-        let mut i = 0;
-        while i < self.falling.len() && self.bauch.len() < BAUCH {
-            let f = &self.falling[i];
-            if (gt - f.t0) / f.dur >= 1.0 {
-                let f = self.falling.remove(i);
-                let from = pos2(play.min.x + f.x * play.width(), water_y);
-                self.flies.push(Fly { ch: f.ch, color: f.color, from, target: Target::Whale, start: gt, dur: 0.5 });
-                self.eaten.push((f.ch, f.color, gt + 0.5));
-                self.bauch.push((f.ch, f.color, gt + 0.5));
-                self.eaten_count[(f.ch as u8 - b'A') as usize] = self.eaten_count[(f.ch as u8 - b'A') as usize].saturating_add(1);
-                self.schwung = (self.schwung - SCHWUNG_PAUSE).max(gt * SCHWUNG_BODEN);
-                self.chomp_at = gt + 0.45;
-                self.streak = 0;
-                if self.ton {
-                    self.sound.blubb();
-                }
-            } else {
-                i += 1;
-            }
-        }
+        self.himmel += ((self.spiel.stufe() - 1) as f32 - self.himmel).clamp(0.0, dt * 0.6);
         self.flies.retain(|f| gt - f.start < f.dur);
-
-        // Bauch voll → die restlichen Buchstaben zerplatzen zu Sternchen, der Wal schläft ein
-        if self.bauch.len() >= BAUCH && !self.ist_satt() {
-            self.satt_ab = Some(gt + 0.6);
-            self.schauer = 0;
-            for f in std::mem::take(&mut self.falling) {
-                self.funken(bubble_pos(&f, gt, play, water_y), 10, f.color);
-            }
-            self.melde("Der Wal ist satt!");
-        }
 
         // Wal schwimmt zum tiefsten Buchstaben, sonst gemütlich hin und her
         let target = self
-            .falling
+            .spiel
+            .fallend
             .iter()
-            .map(|f| ((gt - f.t0) / f.dur, f.x))
+            .map(|f| (f.tiefe(gt), f.x))
             .filter(|(p, _)| *p > 0.4)
             .max_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, x)| x);
@@ -473,25 +279,86 @@ impl App {
             }
         };
         // mit steigendem Tempo wird auch der Wal flinker; satt treibt er nur noch
-        let v = if self.ist_satt() {
+        let v = if self.spiel.ist_satt() {
             0.02
         } else if target.is_some() {
-            0.45 + 0.35 * (self.schwung / 150.0).min(1.0)
+            0.45 + 0.35 * (self.spiel.schwung / 150.0).min(1.0)
         } else {
             0.12
         };
         self.swim(tx, dt, v);
+    }
 
-        // Runde vorbei? Erst schläft der Wal kurz, dann kommt das Ergebnis
-        if self.screen == Screen::Play && self.satt_ab.is_some_and(|t0| gt > t0 + 3.0) {
-            self.ergebnis();
+    fn key(&mut self, c: char, play: Rect, water_y: f32) {
+        for e in self.spiel.taste(c) {
+            self.ereignis(e, play, water_y);
+        }
+    }
+
+    /// Was im Spiel passiert ist, sicht- und hörbar machen.
+    fn ereignis(&mut self, e: Ereignis, play: Rect, water_y: f32) {
+        let gt = self.spiel.gt;
+        match e {
+            Ereignis::Pling => {
+                if self.ton {
+                    self.sound.pling();
+                }
+            }
+            Ereignis::Gefangen { blase, platz, serie } => {
+                let from = bubble_pos(&blase, gt, play, water_y);
+                let color = farbe(blase.farbe);
+                let target = Target::Caught(platz);
+                self.flies.push(Fly { ch: blase.ch, color, from, target, start: gt, dur: FANG_FLUG });
+                if self.ton {
+                    self.sound.catch(serie);
+                }
+                self.funken(from, if blase.gold() { 60 } else { 22 }, color);
+            }
+            Ereignis::Gold => {
+                // der Wal pustet Buchstaben aus, es ist wieder Platz
+                self.chomp_at = gt + 0.45;
+                let wal = pos2(play.min.x + self.wx * play.width(), water_y - 40.0);
+                self.funken(wal, 40, GOLD);
+                self.melde("Platz im Bauch!");
+                if self.ton {
+                    self.sound.gold();
+                }
+            }
+            Ereignis::Stufe(n) => {
+                self.melde(format!("Stufe {n}"));
+                if self.ton {
+                    self.sound.stufe();
+                }
+            }
+            Ereignis::Rekord => self.melde("Neuer Rekord!"),
+            Ereignis::Gefressen(b) => {
+                let from = pos2(play.min.x + b.x * play.width(), water_y);
+                let color = farbe(b.farbe);
+                self.flies.push(Fly { ch: b.ch, color, from, target: Target::Whale, start: gt, dur: FRESS_FLUG });
+                self.chomp_at = gt + 0.45;
+                if self.ton {
+                    self.sound.blubb();
+                }
+            }
+            Ereignis::Satt { geplatzt } => {
+                // die restlichen Buchstaben zerplatzen zu Sternchen, der Wal schläft ein
+                for f in geplatzt {
+                    self.funken(bubble_pos(&f, gt, play, water_y), 10, farbe(f.farbe));
+                }
+                self.melde("Der Wal ist satt!");
+            }
+            Ereignis::Ende => {
+                if self.screen == Screen::Play {
+                    self.ergebnis();
+                }
+            }
         }
     }
 
     /// Runde speichern und Ergebnis zeigen (ohne einen einzigen Buchstaben: zurück zum Namen).
     fn ergebnis(&mut self) {
         self.paused = false;
-        if self.caught.is_empty() && self.eaten.is_empty() {
+        if self.spiel.leer() {
             self.screen = Screen::Name;
             return;
         }
@@ -511,64 +378,10 @@ impl App {
             self.facing = self.wv.signum();
         }
     }
-
-    fn key(&mut self, c: char, play: Rect, water_y: f32) {
-        let c = c.to_ascii_uppercase();
-        if !c.is_ascii_uppercase() {
-            return;
-        }
-        let gt = self.gt;
-        // der tiefste passende Buchstabe wird gefangen
-        let Some(idx) = self
-            .falling
-            .iter()
-            .enumerate()
-            .filter(|(_, f)| f.ch == c)
-            .max_by(|a, b| ((gt - a.1.t0) / a.1.dur).total_cmp(&((gt - b.1.t0) / b.1.dur)))
-            .map(|(i, _)| i)
-        else {
-            return; // Falsche Taste: es passiert nichts.
-        };
-        let f = self.falling.remove(idx);
-        let from = bubble_pos(&f, gt, play, water_y);
-        let slot = self.caught.len() % STUFE;
-        self.flies.push(Fly { ch: f.ch, color: f.color, from, target: Target::Caught(slot), start: gt, dur: 0.7 });
-        self.caught.push((f.ch, f.color, gt + 0.7));
-        if self.ton {
-            self.sound.catch(self.streak);
-        }
-        self.streak += 1;
-        self.schwung += SCHWUNG_FANG;
-        self.funken(from, if f.gold { 60 } else { 22 }, f.color);
-
-        if f.gold {
-            // Goldblase: der Wal pustet Buchstaben aus, es ist wieder Platz
-            let n = self.bauch.len().min(GOLD_LEERT);
-            self.bauch.drain(..n);
-            self.chomp_at = gt + 0.45;
-            let wal = pos2(play.min.x + self.wx * play.width(), water_y - 40.0);
-            self.funken(wal, 40, GOLD);
-            self.melde("Platz im Bauch!");
-            if self.ton {
-                self.sound.gold();
-            }
-        }
-        if self.caught.len() % STUFE == 0 {
-            // neue Stufe: Regenschauer, von Stufe zu Stufe kräftiger
-            self.schauer += (1 + self.stufe()).min(8);
-            self.melde(format!("Stufe {}", self.stufe()));
-            if self.ton {
-                self.sound.stufe();
-            }
-        }
-        if self.best > 0 && self.caught.len() == self.best + 1 {
-            self.melde("Neuer Rekord!");
-        }
-    }
 }
 
-fn bubble_pos(f: &Falling, gt: f32, play: Rect, water_y: f32) -> Pos2 {
-    let p = ((gt - f.t0) / f.dur).clamp(0.0, 1.0);
+fn bubble_pos(f: &Blase, gt: f32, play: Rect, water_y: f32) -> Pos2 {
+    let p = f.tiefe(gt).clamp(0.0, 1.0);
     let top = play.min.y + 70.0;
     let x = play.min.x + f.x * play.width() + (gt * 1.1 + f.phase).sin() * 14.0;
     pos2(x, top + p * (water_y - top))
@@ -772,7 +585,7 @@ impl eframe::App for App {
         let play = Rect::from_min_max(pos2(scene.min.x + side, scene.min.y), pos2(scene.max.x - side, scene.max.y));
         let water_y = scene.max.y - scene.height() * 0.24;
         // je voller der Bauch, desto runder der Wal
-        let voll = if self.screen == Screen::Name { 0.0 } else { self.bauch.len() as f32 / BAUCH as f32 };
+        let voll = if self.screen == Screen::Name { 0.0 } else { self.spiel.bauch.len() as f32 / BAUCH as f32 };
         let voll = ctx.animate_value_with_time(egui::Id::unique("bauch"), voll, 0.6);
         let whale_w = (play.width() * 0.17).clamp(130.0, 230.0) * (1.0 + 0.45 * voll);
         let whale_c = pos2(
@@ -833,7 +646,7 @@ impl eframe::App for App {
             let w = self.wander;
             self.swim(w, dt, 0.1);
         }
-        let gt = self.gt;
+        let gt = self.spiel.gt;
 
         // ---- Hintergrund ----
         let (sky_top, sky_bot) = {
@@ -870,7 +683,7 @@ impl eframe::App for App {
             let k = (gt - self.chomp_at + 0.45) / 0.8;
             if self.screen == Screen::Play && (0.0..1.0).contains(&k) { (k * std::f32::consts::PI).sin() } else { 0.0 }
         };
-        let schlaf = self.ist_satt() && self.screen != Screen::Name && chomp <= 0.0;
+        let schlaf = self.spiel.ist_satt() && self.screen != Screen::Name && chomp <= 0.0;
         whale(&p, whale_c, whale_w, self.facing, self.t, chomp, schlaf);
         if schlaf && self.screen == Screen::Play {
             for i in 0..3 {
@@ -895,8 +708,8 @@ impl eframe::App for App {
             // Seitenleisten
             let left = Rect::from_min_max(scene.min + vec2(12.0, 12.0), pos2(play.min.x - 4.0, scene.max.y - 12.0));
             let right = Rect::from_min_max(pos2(play.max.x + 4.0, scene.min.y + 12.0), scene.max - vec2(12.0, 12.0));
-            let im_bauch = self.bauch.iter().filter(|e| gt >= e.2).count();
-            let gefangen = self.caught.iter().filter(|e| gt >= e.2).count();
+            let im_bauch = self.spiel.bauch.iter().filter(|e| gt >= e.zeit + FRESS_FLUG).count();
+            let gefangen = self.spiel.gefangen.iter().filter(|e| gt >= e.zeit + FANG_FLUG).count();
             for (r, n, dx) in [(left, im_bauch, 32.0), (right, gefangen, 20.0)] {
                 p.rect_filled(r, CornerRadius::same(24), PANEL);
                 p.text(pos2(r.center().x + dx, r.min.y + 46.0), Align2::CENTER_CENTER, n.to_string(), FontId::proportional(30.0), INK);
@@ -910,24 +723,24 @@ impl eframe::App for App {
                     p.rect_filled(q, CornerRadius::same((q.width() * 0.28) as u8), Color32::from_black_alpha(12));
                 }
             }
-            for (i, (ch, col, at)) in self.bauch.iter().enumerate() {
-                if gt >= *at {
-                    tile(&p, slot_rect(left, i), *ch, col.gamma_multiply(0.9));
+            for (i, e) in self.spiel.bauch.iter().enumerate() {
+                if gt >= e.zeit + FRESS_FLUG {
+                    tile(&p, slot_rect(left, i), e.ch, farbe(e.farbe).gamma_multiply(0.9));
                 }
             }
             // nur die laufende Stufe zeigen, die volle Reihe bleibt bis zum nächsten Fang stehen
             let ab = gefangen.saturating_sub(1) / STUFE * STUFE;
-            for (i, (ch, col, at)) in self.caught[ab..gefangen].iter().enumerate() {
+            for (i, e) in self.spiel.gefangen[ab..gefangen].iter().enumerate() {
                 let r = slot_rect(right, i);
-                let pop = ((gt - at) / 0.25).clamp(0.0, 1.0);
+                let pop = ((gt - (e.zeit + FANG_FLUG)) / 0.25).clamp(0.0, 1.0);
                 let s = 1.0 + 0.25 * (pop * std::f32::consts::PI).sin();
-                tile(&p, Rect::from_center_size(r.center(), r.size() * s), *ch, *col);
+                tile(&p, Rect::from_center_size(r.center(), r.size() * s), e.ch, farbe(e.farbe));
             }
 
             // Meldung (Stufe, Rekord, …) – hinter den Buchstaben, damit sie keinen verdeckt
             if let Some((text, t0)) = &self.banner {
                 let age = gt - t0;
-                let dauer = if self.ist_satt() { 4.0 } else { 1.8 };
+                let dauer = if self.spiel.ist_satt() { 4.0 } else { 1.8 };
                 if age < dauer {
                     let alpha = (age / 0.2).min((dauer - age) / 0.4).clamp(0.0, 1.0);
                     let c = pos2(play.center().x, play.min.y + play.height() * 0.2);
@@ -940,18 +753,18 @@ impl eframe::App for App {
 
             // fallende Buchstaben
             let r = (play.width() * 0.045).clamp(30.0, 46.0);
-            for f in &self.falling {
-                let k = (gt - f.t0) / f.dur;
+            for f in &self.spiel.fallend {
+                let k = f.tiefe(gt);
                 let appear = ((gt - f.t0) / 0.5).clamp(0.0, 1.0);
                 let wob = if k > 0.8 { 1.0 + (gt * 12.0).sin() * 0.04 } else { 1.0 };
                 let c = bubble_pos(f, gt, play, water_y);
-                if f.gold {
+                if f.gold() {
                     for i in 0..6 {
                         let a = gt * 1.5 + i as f32 * std::f32::consts::TAU / 6.0;
                         star(&p, c + vec2(a.cos(), a.sin()) * r * appear * 1.3, r * 0.2 * appear, GOLD);
                     }
                 }
-                bubble(&p, c, r * appear * wob, f.ch, f.color);
+                bubble(&p, c, r * appear * wob, f.ch, farbe(f.farbe));
             }
             // fliegende Buchstaben
             let mouth = mouth_pos(whale_c, whale_w, self.facing);
@@ -985,12 +798,12 @@ impl eframe::App for App {
                     for (ci, ch) in row.chars().enumerate() {
                         let kr = Rect::from_min_size(pos2(x0 + ci as f32 * (ks + gap), y), Vec2::splat(ks));
                         let letter = ch.is_ascii_uppercase();
-                        let active = self.falling.iter().find(|f| f.ch == ch);
+                        let active = self.spiel.fallend.iter().find(|f| f.ch == ch);
                         let (fill, fg) = match active {
                             Some(f) => {
-                                let k = ((gt - f.t0) / f.dur).clamp(0.0, 1.0);
+                                let k = f.tiefe(gt).clamp(0.0, 1.0);
                                 let pulse = 0.75 + 0.25 * (gt * (3.0 + 6.0 * k)).sin().abs();
-                                (f.color.lerp_to_gamma(Color32::WHITE, 1.0 - pulse), INK)
+                                (farbe(f.farbe).lerp_to_gamma(Color32::WHITE, 1.0 - pulse), INK)
                             }
                             None if letter => (Color32::WHITE, INK),
                             None => (hex(0xECEAF1), hex(0xC4C2CC)),
@@ -1088,20 +901,21 @@ impl eframe::App for App {
             );
             p.rect_filled(card, CornerRadius::same(36), Color32::from_white_alpha(242));
             p.text(card.center_top() + vec2(0.0, 58.0), Align2::CENTER_CENTER, format!("Super, {}!", self.name), FontId::proportional(48.0), INK);
-            let c = self.caught.len();
+            let c = self.spiel.gefangen.len();
             star(&p, card.center_top() + vec2(-70.0, 140.0), 40.0, GOLD);
             p.text(card.center_top() + vec2(10.0, 140.0), Align2::LEFT_CENTER, c.to_string(), FontId::proportional(64.0), INK);
-            p.text(card.center_top() + vec2(0.0, 196.0), Align2::CENTER_CENTER, format!("Du hast {c} Buchstaben gefangen – Stufe {}!", self.stufe()), FontId::proportional(24.0), MUTED);
-            if self.best > 0 {
-                let txt = if c > self.best { "Neuer Rekord!".to_owned() } else { format!("Dein Rekord: {}", self.best) };
+            p.text(card.center_top() + vec2(0.0, 196.0), Align2::CENTER_CENTER, format!("Du hast {c} Buchstaben gefangen – Stufe {}!", self.spiel.stufe()), FontId::proportional(24.0), MUTED);
+            let rekord = self.spiel.rekord;
+            if rekord > 0 {
+                let txt = if c > rekord { "Neuer Rekord!".to_owned() } else { format!("Dein Rekord: {rekord}") };
                 p.text(card.center_top() + vec2(0.0, 230.0), Align2::CENTER_CENTER, txt, FontId::proportional(20.0), MUTED);
             }
-            if !self.eaten.is_empty() {
+            if !self.spiel.gefressen.is_empty() {
                 let s = 40.0;
                 let mut seen: Vec<(char, Color32)> = Vec::new();
-                for (ch, col, _) in &self.eaten {
-                    if !seen.iter().any(|x| x.0 == *ch) {
-                        seen.push((*ch, *col));
+                for e in &self.spiel.gefressen {
+                    if !seen.iter().any(|x| x.0 == e.ch) {
+                        seen.push((e.ch, farbe(e.farbe)));
                     }
                 }
                 let seen = &seen[..seen.len().min(10)];
@@ -1131,7 +945,7 @@ impl eframe::App for App {
         p.rect_filled(bar, CornerRadius::ZERO, Color32::from_white_alpha(150));
         title(&p, pos2(bar.min.x + 110.0, bar.center().y), 30.0);
         if self.screen != Screen::Name && !self.name.is_empty() {
-            let text = if self.screen == Screen::Play { format!("{} · Stufe {}", self.name, self.stufe()) } else { self.name.clone() };
+            let text = if self.screen == Screen::Play { format!("{} · Stufe {}", self.name, self.spiel.stufe()) } else { self.name.clone() };
             let g = p.layout_no_wrap(text, FontId::proportional(26.0), INK);
             // mittig, aber nie unter die Knöpfe rechts
             let gx = (bar.center().x - g.size().x / 2.0).min(bar.max.x - 420.0 - g.size().x);

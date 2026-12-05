@@ -12,6 +12,7 @@ publish = false
 chrono.workspace = true
 eframe.workspace = true
 gemeinsam = { workspace = true, features = ["ton", "egui"] }
+walphabet-kern.workspace = true
 
 # Nur Windows: Icon in die .exe einbetten
 [target.'cfg(windows)'.build-dependencies]

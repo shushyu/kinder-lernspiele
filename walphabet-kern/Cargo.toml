@@ -1,0 +1,15 @@
+[package]
+name = "walphabet-kern"
+version = "0.1.0"
+description = "Spiellogik von Walphabet, ohne Oberfläche"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+gemeinsam.workspace = true
+
+[lints]
+workspace = true

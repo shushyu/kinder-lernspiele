@@ -1,5 +1,5 @@
 [workspace]
-members = ["gemeinsam", "kinderschreiber", "abc-schreiber", "walphabet"]
+members = ["gemeinsam", "kinderschreiber", "abc-schreiber", "walphabet", "walphabet-kern"]
 resolver = "3"
 
 # Gemeinsame Angaben; die Version steht weiter je Programm (unabhängig voneinander).
@@ -12,6 +12,7 @@ repository = "https://github.com/shushyu/kinder-lernspiele"
 # Versionen der Abhängigkeiten nur hier. Bewusst wenige.
 [workspace.dependencies]
 gemeinsam = { path = "gemeinsam" }
+walphabet-kern = { path = "walphabet-kern" }
 ab_glyph = "0.2.32"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 dirs = "7.0.0"

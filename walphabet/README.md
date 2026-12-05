@@ -17,7 +17,7 @@ Tastatur-Spiel für Kinder von 4–6: Aus den Wolken fallen Buchstaben. Das Kind
 - **Goldblase** (mit Sternchen): gefangen → der Wal hat wieder Platz für 2 Buchstaben
 - Der Wal wird runder, je voller sein Bauch ist
 - Gefressene Buchstaben kommen öfter wieder, auch in der nächsten Runde
-- Einstellbar oben in `src/main.rs`: `BAUCH`, `STUFE`, `FALL_*`, `ABSTAND_*`, `SCHWUNG_*`, `GOLD_*`
+- Einstellbar oben in [`walphabet-kern/src/lib.rs`](../walphabet-kern/src/lib.rs): `BAUCH`, `STUFE`, `FALL_*`, `ABSTAND_*`, `SCHWUNG_*`, `GOLD_*`
 
 ## Hilfen
 - **Tasten-Hilfe**: Tastatur (QWERTZ) unten am Bildschirm, gesuchte Taste leuchtet in der Farbe der Blase und pulsiert schneller, je tiefer der Buchstabe ist. F und J mit Tastmarke wie auf der echten Tastatur

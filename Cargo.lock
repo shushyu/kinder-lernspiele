@@ -3971,7 +3971,15 @@ dependencies = [
  "chrono",
  "eframe",
  "gemeinsam",
+ "walphabet-kern",
  "winresource",
+]
+
+[[package]]
+name = "walphabet-kern"
+version = "0.1.0"
+dependencies = [
+ "gemeinsam",
 ]
 
 [[package]]

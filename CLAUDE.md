@@ -13,7 +13,7 @@ cargo test --workspace
 scripts/build-deb.sh walphabet         # → dist/walphabet_<version>_amd64.deb (braucht dpkg-deb)
 ```
 
-- **Tests nur für reine Logik** (`#[cfg(test)]` im selben Modul): `seite.rs`, `zufall.rs`, `fortschritt.rs`, `ergebnisse.rs`, `schreibweise()`, Wortliste (`woerter.rs` prüft Anlaut, kurz → lang, Bilder ladbar). Oberfläche prüfen heißt weiterhin: bauen und ansehen. Hilfen dafür:
+- **Tests nur für reine Logik** (`#[cfg(test)]` im selben Modul): `seite.rs`, `zufall.rs`, `fortschritt.rs`, `ergebnisse.rs`, `schreibweise()`, Walphabet-Kern (ganze Spielverläufe mit festem Zufall), Wortliste (`woerter.rs` prüft Anlaut, kurz → lang, Bilder ladbar). Oberfläche prüfen heißt weiterhin: bauen und ansehen. Hilfen dafür:
   - `cargo run -p kinderschreiber -- --demo out.png` – rendert eine Beispielseite ohne GUI (prüft `seite.rs`)
   - `WALPHABET_TEMPO=4 cargo run -p walphabet` – Spiel 4× schneller
 - Windows und macOS werden nur auf GitHub Actions gebaut. Plattform-Code prüfen: Workflow „Release“ von Hand starten (Actions → Run workflow) → Pakete als Artefakt, **ohne** Release.
@@ -27,7 +27,8 @@ scripts/build-deb.sh walphabet         # → dist/walphabet_<version>_amd64.deb 
 | `gemeinsam` | Bibliothek für alle drei: `seite.rs` (Layout/Rasterung/PNG), `ton.rs` (WAV schreiben, Abspielen), `schrift.rs` (Andika, egui-Einrichtung, Fenster-Icon), `zufall.rs`, `pfade.rs` |
 | `kinderschreiber` | Freies Schreiben auf A4. `main.rs` (UI, Editor, `--demo`) |
 | `abc-schreiber` | Wort zum Bild nachtippen. `main.rs` (auch `struct Wort`, `schreibweise()`), `fortschritt.rs` (Datei lesen/schreiben), `sound.rs` (Klänge), `woerter.rs` (26 × 5 Wörter) |
-| `walphabet` | Fallende Buchstaben fangen. `main.rs` (Spiel und Zeichnung, alles in `ui`), `ergebnisse.rs` (CSV lesen, Zeile bauen), `sound.rs` (Klänge) |
+| `walphabet` | Fallende Buchstaben fangen – Darstellung. `main.rs` (Zeichnung, Wal, Animationen, reagiert auf `Ereignis`), `ergebnisse.rs` (CSV lesen, Zeile bauen), `sound.rs` (Klänge) |
+| `walphabet-kern` | Spielregeln von Walphabet, **ohne egui**: `lib.rs` (Einstellungen, `Spiel`, `Ereignis`), `tests.rs` |
 
 `gemeinsam` hat Features, jedes Programm bindet nur ein, was es braucht: `seite` (ab_glyph, png), `ton` (rodio nur unter Windows), `egui` (eframe). `zufall` und `pfade` gehen immer und kommen ohne egui aus. Die Programme binden `seite` als `use gemeinsam::seite as page;` ein.
 
@@ -46,8 +47,9 @@ Noch kopiert (nicht in `gemeinsam`): Knöpfe und Grafik-Hilfen (`pill`, `star`, 
 - **`seite.rs` ist die einzige Quelle für Bildschirm und Export** (2480 × 3508 px, 300 dpi). Alle Koordinaten in Seiten-Pixeln, erst `render` skaliert. Invarianten: `carets.len() == letters.len() + 1`, `aligns.len() == Anzahl '\n' + 1`.
 - Dokument ändern: Kopie anlegen, `layout`, `overflow` prüfen, dann übernehmen und `generation` erhöhen – sonst wird die Seitentextur nicht neu gerendert. Kinderschreiber lehnt bei voller Seite ab (Wackeln), ABC-Schreiber speichert automatisch und beginnt ein neues Blatt (angefangenes Wort kommt mit).
 - **Walphabet hat keine Panels**: alles wird mit einem `Painter` über `ctx.content_rect()` gezeichnet, Zeichenreihenfolge = Ebenen. Klickflächen über `button()` → `ui.interact(rect, ui.scope_id().with(id), …)`.
-- **Walphabet hat zwei Uhren**: `gt` = Spielzeit (steht bei Pause), `t` = Animation (läuft immer). Spiellogik nur mit `gt`.
-- **Walphabet ist endlos**: `schwung` steuert Falltempo und Buchstabenzahl (Konstanten oben in `main.rs`). Ende nur, wenn `bauch` voll ist. `eaten` = alle gefressenen (für CSV), `bauch` = aktueller Inhalt (Goldblasen leeren ihn). Es fallen nur A–Z; die Tasten-Hilfe ist fest QWERTZ (`ROWS`).
+- **Walphabet trennt Regeln und Darstellung**: `walphabet-kern` kennt keine Farben, Pixel, Töne oder Texte – nur `x` 0..1, `tiefe()` 0..1, Spielzeit und `Farbe::Blase(i)`/`Gold`. `Spiel::schritt(dt)` und `Spiel::taste(c)` liefern `Vec<Ereignis>`; `App::ereignis` macht daraus Klang, Funken, Flüge, Meldungen. Neue Spielregel → in den Kern mit Test; neue Wirkung → `Ereignis` erweitern. Keine egui-Abhängigkeit in den Kern holen.
+- **Walphabet hat zwei Uhren**: `spiel.gt` = Spielzeit (steht bei Pause – dann wird `schritt` nicht gerufen), `t` = Animation (läuft immer). Spiellogik nur mit `gt`.
+- **Walphabet ist endlos**: `schwung` steuert Falltempo und Buchstabenzahl (Konstanten oben in `walphabet-kern/src/lib.rs`). Ende nur, wenn `bauch` voll ist. `gefressen` = alle gefressenen (für CSV), `bauch` = aktueller Inhalt (Goldblasen leeren ihn). Gefangene/Gefressene erscheinen in den Seitenleisten erst nach der Flug-Animation (`FANG_FLUG`, `FRESS_FLUG` in `main.rs`). Es fallen nur A–Z; die Tasten-Hilfe ist fest QWERTZ (`ROWS`).
 - Klang: WAVs werden beim Start nach `~/.cache/<app>/` erzeugt und über `paplay`/`pw-play`/`aplay` abgespielt, macOS über `afplay`. Nur Windows nutzt ein Audio-Crate (`rodio`); Linux soll bewusst ohne bleiben. Geht nichts, bleibt es still.
 - Der Windows-Player liest die eigenen WAVs mit festem 44-Byte-Kopf als 16 Bit mono mit `RATE`. Wer `write_wav` ändert, muss den `#[cfg(windows)]`-Teil in `ton.rs` mitziehen – der Fehler fällt nur unter Windows auf.
 - Zufall: eigener Xorshift (`gemeinsam::zufall::Zufall`, in den Programmen über `rand()`), kein `rand`-Crate. Abhängigkeiten bewusst klein halten.

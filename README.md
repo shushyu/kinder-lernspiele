@@ -89,6 +89,7 @@ kinderschreiber/   abc-schreiber/   walphabet/
   assets/          Bilder, Wortliste (ABC-Schreiber)
   packaging/       .desktop, Icons, Debian-control
 gemeinsam/         gemeinsamer Code: Seite, Ton, Schrift (Andika), Zufall, Pfade
+walphabet-kern/    Spielregeln von Walphabet, ohne Oberfläche (mit Tests)
 scripts/           build-deb.sh, build-windows.sh, build-macos.sh
 .github/workflows/ ci.yml (bauen + Clippy bei jedem Push), release.yml (Pakete)
 ```
